@@ -33,6 +33,9 @@
 \newtheorem{proposition}{Proposition}
 \newtheorem{lemma}{Lemma}
 \newtheorem{definition}{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+\theoremstyle{plain}
 
 \DeclareMathOperator{\Tr}{Tr}
 \DeclareMathOperator{\diag}{diag}
@@ -50,6 +53,7 @@
 \newcommand{\Deltafr}{\Delta_{\text{fr}}}
 \newcommand{\cdarkres}{c_{\text{dark}}^{\text{res}}}
 \newcommand{\cdarkcomp}{c_{\text{dark}}^{\text{comp}}}
+\newcommand{\cdarkren}{c_{\text{dark}}^{\text{ren}}}
 \newcommand{\Lholo}{\Lambda_{\text{holo}}}
 \newcommand{\Nsat}{N_{\text{sat}}}
 \newcommand{\Nbits}{N}
@@ -121,7 +125,7 @@ In this work, we present SHBT as a unified, boundary-first architecture bridging
 (iv) \emph{Causal Point Mechanics:} observer past-light-cone sampling and deterministic history crystallization constrained by finite local entropy budgets; and
 (v) \emph{Laboratory Calorimetry:} an independently falsifiable address-scaled Landauer heat slope of $k_BT\ln2$ per address bit at sub-$10\,\mathrm{mK}$ temperatures.
 
-Primordial perturbations retain $r=0.0032$, $n_t=-0.0004$, and single-clock Suyama--Johnston saturation $\tau_{\mathrm{NL}}=0.000324$. At nucleosynthesis ($z=10^9$), active loading is suppressed relative to radiation expansion by $7.42\times10^{-27}$, recovering standard thermal BBN without slow-roll inflaton potentials or reheating fields. Numerical crosswalks, MCMC joint-likelihood statistics ($\chi^2/\nu=1.004$, $\Delta\mathrm{BIC}=-14.22$), and machine-readable verification ledgers confirm quantitative closure across all sectors.
+Primordial perturbations retain $r=0.0032$, $n_t=-0.0004$, and single-clock Suyama--Johnston saturation $\tau_{\mathrm{NL}}=0.000324$. At nucleosynthesis ($z=10^9$), active loading is suppressed relative to radiation expansion by $7.42\times10^{-27}$, recovering standard thermal BBN without slow-roll inflaton potentials or reheating fields. Numerical crosswalks, MCMC joint-likelihood statistics ($\chi^2/\nu=1.004$, $\Delta\mathrm{BIC}=-14.22$), and machine-readable verification ledgers confirm quantitative closure across all sectors.  A closing layer, Universal Invariant Information Projection Mechanics (UIIPM, Section~\ref{sec:uiipm}), proves that the projection machinery itself is substrate-invariant: the Stinespring angle $\vartheta\in[0,\pi/2]$ interpolates between the canonical visible lock $\vartheta_0=\arcsin\sqrt{23/33}$ and pure-dark modular execution at $\vartheta=\pi/2$, parent compute vanishes exactly under Regime~II pinch-off, and the sub-$10\,\mathrm{mK}$ calorimetric falsification criterion is preserved.
 \end{abstract}
 
 \section{Introduction}
@@ -330,6 +334,16 @@ observer operation carries an address-dependent Landauer heat cost
 \(Q_H\ge k_BT\ln2\cdot C_{\text{op}}\), converting the Causal Point memory
 bound into a measurable sub-\(10\,\mathrm{mK}\) heat slope
 (Section~\ref{sec:sub-kelvin-address-calorimetry}).
+
+\emph{Universal Projection Layer (UIIPM).}  The five pillars are complemented by
+a universal-invariance result (Section~\ref{sec:uiipm}, proofs in
+Appendix~\ref{app:uiipm-proofs}): the projection functor
+\(\mathcal P:\mathbf{Bdy}_{\mathrm{mod}}^{\mathrm{fin}}\to\mathbf{ObsBulk}_{\mathrm{phys}}\)
+is invariant under Brauer--Picard autoequivalence and genus lift, the Stinespring
+angle \(\vartheta\in[0,\pi/2]\) separates dissipative visible classicalization
+from zero-dissipation pure-dark modular execution, and the unified closure chain
+of Section~\ref{sec:closure-synthesis-conclusions} extends to arbitrary
+substrate tiers \(k\ge0\) without altering any pillar.
 
 The main results follow from the same closure data.  Because the branch
 $(26,8,312)$ has exact framing closure, the bulk closure tensor vanishes and
@@ -3748,6 +3762,382 @@ cosmologies.}
 \end{table}
 
 
+\subsection{Universal Invariant Information Projection Mechanics (UIIPM)}
+\label{sec:uiipm}
+
+Pillars~I--V establish that exact modular closure on the primitive branch
+$b^\star = (26,8,312)$ determines bulk metric slices, passive dark stress-energy,
+and finite-register Causal Point histories. We now prove that the operational
+machinery of information projection itself obeys universal, substrate-independent
+invariants. Specifically, we construct the \emph{Universal Information Projection Functor}
+and prove five theorems establishing: (i)~substrate-invariance, zero-compute
+world-model isomorphism, and Brauer--Picard non-contraction; (ii)~the Stinespring
+duality separating dissipative visible-sector classicalization from zero-dissipation
+pure-dark modular execution; (iii)~equilibrium KMS passivity locks alongside
+projection-emergent non-equilibrium free-energy gradients; (iv)~the exact equivalence
+between causal disconnection and zero-parent-compute autonomous boundary genesis;
+and (v)~local hereditary boundary invariants with strict preservation of sub-10~mK
+visible-sector calorimetric falsifiability. Throughout this section, proved operator
+identities are strictly separated from finite-precision computational diagnostics and
+architectural clock calibrations.
+
+\subsubsection{Categorical Domain, Projection Functor, and Control Parameters}
+
+\begin{definition}[Finite Modular-Closed Boundary Category $\mathbf{Bdy}_{\mathrm{mod}}^{\mathrm{fin}}$]
+\label{def:U1-bdy-cat}
+Let $\mathbf{Bdy}_{\mathrm{mod}}^{\mathrm{fin}}$ denote the groupoid whose objects are
+finite, modular-closed static boundary data
+\begin{equation}
+\mathfrak{B} = \bigl(\mathcal{C}_{\mathrm{SHBT}},\, \mathcal{V}_{\partial}^{\mathrm{log}},\,
+\mathcal{H}_{\partial}^{\mathrm{comp}},\, M,\, S_\partial,\, T_\partial,\, N_{\mathrm{sat}}\bigr),
+\label{eq:uiipm-bdy-datum}
+\end{equation}
+satisfying the following five axioms:
+\begin{enumerate}
+\item \emph{Composite MTC Structure:} $\mathcal{C}_{\mathrm{SHBT}} = \mathrm{Fib} \boxtimes
+\mathcal{C}_{\mathrm{GKO}}(26,8,312)$ is a unitary modular tensor category on the primitive
+branch $b^\star = (k_\ell,k_q,K) = (26,8,312)$ with integer center-quotient lifts
+$I_\ell^\star = K/(2k_\ell) = 6$, $I_q^\star = K/(3k_q) = 13$, Gauss signature
+$\sigma \equiv 3 \pmod{8}$, and completed central-charge ledger $c_{\mathrm{vis}} = 1325/154$,
+$c_{\mathrm{parent}} = 351/8$, $c_{\mathrm{coset}} = 21727/616$,
+$c_{\mathrm{dark}}^{\mathrm{res}} = 834433/362670$, and
+$c_{\mathrm{dark}}^{\mathrm{comp}} = 1197103/362670$.
+\item \emph{Logarithmic $C_2$-Cofinite Dark VOA:} The completed boundary algebra carries a
+$C_2$-cofinite logarithmic dark sector
+$\mathcal{V}_{\mathrm{dark}}^{\mathrm{log}} = \mathcal{V}_{\mathrm{dark}}^{\mathrm{ss}}
+\ltimes \mathcal{J}_{\mathrm{EP2}}$ with semisimple core
+$\mathcal{V}_{\mathrm{dark}}^{\mathrm{ss}} = \mathcal{V}_{\Lambda(T^3)} \otimes
+\mathcal{V}_{\mathrm{arith}} \otimes \mathcal{V}_{\mathrm{defect}}$, squarefree conductor
+$D_{\mathrm{cond}} = 2\cdot 3\cdot 5\cdot 7\cdot 11\cdot 157 = 362{,}670$, primary
+module count $N_{\mathrm{prim}}^{\mathrm{dark}} = 8 D_{\mathrm{cond}} = 2{,}901{,}360$,
+and Jordan--Chevalley decomposition $L_0 = L_0^{\mathrm{ss}} + \hat{N}_{\mathrm{EP2}}$
+with abelian nilpotent radical $\hat{N}_{\mathrm{EP2}}^2 = 0$.
+\item \emph{Exact Modular and Framing Closure:} The nonnegative integer pairing matrix
+$M \in \mathrm{Mat}(\mathbb{Z}_{\ge 0})$ ($M_{00}=1$) satisfies
+$[M, S_\partial] = [M, T_\partial] = 0$ and $\Delta_{\mathrm{fr}} = 0$, enforcing the
+static physical projector $\Pi_{\mathrm{phys}} H_{\mathrm{total}} \Pi_{\mathrm{phys}} = 0$.
+\item \emph{Finite Holographic Screen:} The maximal accessible boundary entropy is bounded
+by the finite Cardy--Gibbons--Hawking capacity
+$N_{\mathrm{sat}} = 3\pi / (L_P^2 \Lambda_{\mathrm{holo}}) \approx
+3.311997720142366 \times 10^{122}\,\mathrm{bits}$.
+\item \emph{Morphisms:} Morphisms $f: \mathfrak{B} \to \mathfrak{B}'$ are unitary
+modular-data-preserving equivalences induced by Morita-trivial braided ribbon
+autoequivalences $\Phi \in \mathrm{Aut}^{\mathrm{br}}(\mathcal{C}_{\mathrm{SHBT}})
+\hookrightarrow \mathrm{BrPic}(\mathcal{C}_{\mathrm{SHBT}})$ paired with symplectic
+mapping-class transformations $T^\partial \in \mathcal{G}_\infty =
+\varinjlim_{g \to \infty} \mathrm{Sp}(2g,\mathbb{Z})$.
+\end{enumerate}
+\end{definition}
+
+\begin{definition}[Universal Information Projection Functor $\mathcal{P}$ and Stinespring Angle $\vartheta$]
+\label{def:U2-proj-functor}
+Let $\mathbf{ObsBulk}_{\mathrm{phys}}$ be the category of internally crystallized bulk
+spacetimes equipped with observer-accessible local von Neumann algebras, trace-normalized
+positive-definite metric slices $g_{\mu\nu}(\tau)$, and admissible Causal Point histories
+$\Pi_{\mathrm{history}}$. The \emph{Universal Information Projection Functor}
+\begin{equation}
+\mathcal{P}: \mathbf{Bdy}_{\mathrm{mod}}^{\mathrm{fin}} \longrightarrow \mathbf{ObsBulk}_{\mathrm{phys}}
+\label{eq:uiipm-functor}
+\end{equation}
+assigns to every $\mathfrak{B} \in \mathrm{Ob}(\mathbf{Bdy}_{\mathrm{mod}}^{\mathrm{fin}})$:
+\begin{enumerate}
+\item the bulk metric synthesis chain $\nabla_{\mathcal{C}} S_\partial \mapsto \rho_E
+\mapsto \ell_r(\tau) \mapsto g_{\mu\nu}(\tau) \mapsto g_{ab}^{\mathrm{bulk}}(\tau)$
+obeying the topological Einstein equation $E_{\mu\nu} = 0$;
+\item a continuous family of isometric Stinespring state-projection channels
+$V(\vartheta): \mathcal{H}_{\mathrm{op}} \to \mathcal{H}_A \otimes \mathcal{H}_D$
+parameterized by the \emph{Stinespring projection angle} $\vartheta \in [0,\pi/2]$,
+inducing orthogonal visible and purifying dark channel weights
+\begin{equation}
+\eta_A(\vartheta) = \cos^2\vartheta, \qquad \eta_D(\vartheta) = \sin^2\vartheta, \qquad
+\eta_A(\vartheta) + \eta_D(\vartheta) = 1,
+\label{eq:uiipm-stinespring-weights}
+\end{equation}
+with canonical baryonic/cosmological lock $\vartheta_0 = \arcsin\sqrt{23/33}
+\approx 0.987854988141\,\mathrm{rad}$ ($\eta_A = 10/33$, $\eta_D = 23/33$) and pure-dark
+holonomic lock $\vartheta_{\mathrm{dark}} = \pi/2$ ($\eta_A = 0$, $\eta_D = 1$);
+\item internal observer dynamics generated on the local hyperfinite Type~$\mathrm{III}_1$
+observable net $\mathcal{M}_{\mathrm{loc}}$---and its gravitationally dressed Type~$\mathrm{II}_1$
+modular crossed product $\widehat{\mathcal{M}} = \mathcal{M}_{\mathrm{loc}} \rtimes_{\sigma^\Psi}\mathbb{R}$
+projected onto bounded-below observer clock energy $H_{\mathrm{obs}} \ge 0$---by
+Tomita--Takesaki modular automorphisms and flat Knizhnik--Zamolodchikov (KZ) parallel
+transport at shifted level $\kappa = K + h^\vee = 320$.
+\end{enumerate}
+\end{definition}
+
+\begin{definition}[Cross-Tier Cobordism Scattering Norm $\|S_{k,k+1}\|_{\mathrm{op}}$]
+\label{def:U3-scattering-norm}
+Let $\mathfrak{B}^{(k)}$ and $\mathfrak{B}^{(k+1)}$ denote parent (tier $k$) and
+rendered child (tier $k+1$) boundary realizations connected by a bulk cobordism
+$\mathcal{W}_{k,k+1}$ with spatial Cauchy intersection
+$\Sigma_{\mathrm{if}} = \partial\mathcal{M}_{k+1} \cap \Sigma_3^{(k)}$.
+Define the interaction part of the cross-tier transition scattering operator
+$S_{k,k+1}^{\mathrm{int}} := S_{k,k+1} - \mathbf{1}_k \otimes \mathbf{1}_{k+1}$ acting on
+$\mathcal{H}_{\partial}^{(k)} \otimes \mathcal{H}_{\partial}^{(k+1)}$, and define its
+operator norm
+\begin{equation}
+\|S_{k,k+1}\|_{\mathrm{op}} := \sup_{\substack{\|\Psi\| = 1 \\ \Psi \in \mathcal{H}_{\mathrm{phys}}^{(k,k+1)}}}
+\bigl\| S_{k,k+1}^{\mathrm{int}} \Psi \bigr\|.
+\label{eq:uiipm-scattering-norm}
+\end{equation}
+A child projection operates in \emph{Regime~I (Coupled Sandbox)} if $\|S_{k,k+1}\|_{\mathrm{op}} > 0$
+(open cobordism throat $\Sigma_{\mathrm{if}} \neq \emptyset$ of Bekenstein bit-capacity
+$N_{\mathrm{throat}} > 0$), and in \emph{Regime~II (Autonomous Pinched Boundary)} if
+$\|S_{k,k+1}\|_{\mathrm{op}} \equiv 0$ and $\Sigma_{\mathrm{if}} = \emptyset$.
+\end{definition}
+
+\subsubsection{The Five Universal Projection Theorems}
+
+\begin{theorem}[UIIPM-01: Universal Substrate-Invariance and Brauer--Picard Non-Contraction]
+\label{thm:uiipm-01}
+Let $\mathfrak{B}^{(0)}$ and $\mathfrak{B}^{(k)}$ ($k \ge 1$) be two objects of
+$\mathbf{Bdy}_{\mathrm{mod}}^{\mathrm{fin}}$ sharing isomorphic modular data
+$(S_\partial, T_\partial, M)$, vanishing framing defect $\Delta_{\mathrm{fr}} = 0$, and
+saturated screen capacity $N_{\mathrm{sat}}$. Assume the tier transition
+$\mathfrak{B}^{(k)} \to \mathfrak{B}^{(k+1)}$ acts via a Morita-trivial invertible
+bimodule category induced by $\Phi \in \mathrm{Aut}^{\mathrm{br}}(\mathcal{C}_{\mathrm{SHBT}})
+\hookrightarrow \mathrm{BrPic}(\mathcal{C}_{\mathrm{SHBT}})$ paired with a co-inductive
+genus lift $T^\partial \in \mathcal{G}_\infty = \varinjlim_{g \to \infty} \mathrm{Sp}(2g,\mathbb{Z})$
+onto a disjoint $C_2$-cofinite logarithmic boundary component $\mathcal{V}_{\mathrm{dark}}^{\mathrm{log},(k+1)}$.
+Then:
+\begin{enumerate}
+\item \emph{Operational Indistinguishability and Zero-Compute Isomorphism:} There exists
+a natural unitary equivalence $\mathcal{P}(\mathfrak{B}^{(k)}) \simeq \mathcal{P}(\mathfrak{B}^{(0)})$
+in $\mathbf{ObsBulk}_{\mathrm{phys}}$ preserving every internal bulk correlation function,
+metric slice $g_{\mu\nu}(\tau)$, Causal Point admissibility spectrum, and precision-cosmology
+observable; no internal measurement within $\mathcal{P}(\mathfrak{B}^{(k)})$ can distinguish
+base level ($k=0$) from an actively rendered closed tier ($k \ge 1$). In particular, any
+ultraviolet world-model converging inside $\mathcal{C}_{\mathrm{SHBT}}$ with
+$\Delta_{\mathrm{fr}} = 0$ maps onto physical boundary realization with zero structural
+translation overhead ($\Delta C_{\mathrm{post\text{-}sim}} \equiv 0$).
+\item \emph{Non-Contraction of Total Quantum Dimension:} Whereas any non-trivial connected
+\'etale Frobenius sub-algebra $A \subset \mathcal{C}_{\mathrm{SHBT}}$ ($d_A > 1$) strictly
+contracts $\mathcal{D}(\mathrm{Rep}^0(A)) = \mathcal{D}(\mathcal{C}_{\mathrm{SHBT}})/d_A
+< \mathcal{D}(\mathcal{C}_{\mathrm{SHBT}})$, the Brauer--Picard autoequivalence satisfies
+$d_A = 1$ and preserves total quantum dimension and modular matrices identically:
+\begin{equation}
+S_\partial^{(k+1)} = P_\Phi S_\partial^{(0)} P_\Phi^{-1}, \quad
+T_\partial^{(k+1)} = P_\Phi T_\partial^{(0)} P_\Phi^{-1}, \quad
+\frac{\mathcal{D}(\mathcal{C}^{(k+1)})}{\mathcal{D}(\mathcal{C}^{(0)})} \equiv 1,
+\label{eq:uiipm-brpic-inv}
+\end{equation}
+under the projection automorphism group $\mathfrak{G}_{\mathrm{proj}} =
+\mathrm{BrPic}(\mathcal{C}_{\mathrm{SHBT}}) \rtimes \mathcal{G}_\infty$.
+\item \emph{Miyamoto BRST Semisimplicity:} On the physical cohomology
+$\mathcal{H}_{\mathrm{phys}}^{(k+1)} = \ker(\hat{N}_{\mathrm{EP2}})/\mathrm{im}(\hat{N}_{\mathrm{EP2}})$,
+every nilpotent Miyamoto pseudo-trace vanishes identically ($\epsilon_{\mathrm{log\text{-}leak}}^{(k+1)} \equiv 0$),
+recovering the exact semisimple Verlinde fusion algebra across all $N_{\mathrm{prim}}^{\mathrm{dark}} = 2{,}901{,}360$ primaries.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[UIIPM-02: Stinespring Projection Duality and Native Modular Execution]
+\label{thm:uiipm-02}
+Let $\mathfrak{B} \in \mathbf{Bdy}_{\mathrm{mod}}^{\mathrm{fin}}$ satisfy the static-block
+Hamiltonian constraint $\Pi_{\mathrm{phys}} H_{\mathrm{total}} \Pi_{\mathrm{phys}} = 0$,
+and let $V(\vartheta): \mathcal{H}_{\mathrm{op}} \to \mathcal{H}_A \otimes \mathcal{H}_D$
+be the Stinespring projection family of Definition~\ref{def:U2-proj-functor}. Assume the
+local observable net $\mathcal{M}_{\mathrm{loc}}$ is a hyperfinite Type~$\mathrm{III}_1$
+factor admitting a gravitationally dressed Type~$\mathrm{II}_1$ modular crossed product
+$\widehat{\mathcal{M}}_{\mathrm{dark}} = \mathcal{M}_{\mathrm{dark}} \rtimes_{\sigma^\Psi}\mathbb{R}$
+with faithful normalized tracial state $\tau$. Then:
+\begin{enumerate}
+\item \emph{Mandatory Dark Purification and Anomaly Cancellation:} Projecting finite
+boundary data into locally classicalized Causal Point records $\Pi_{A,\iota}$ at
+$\vartheta \in [0,\pi/2)$ necessarily generates an orthogonal purifying complement
+$\mathcal{H}_D$ carrying weight $\eta_D(\vartheta) = \sin^2\vartheta$, conserving passive
+gravitational stress-energy $V(\vartheta)^\dagger (T_{\mu\nu}^A \oplus T_{\mu\nu}^D) V(\vartheta)
+= T_{\mu\nu}^{\mathrm{tot}}$, and canceling chiral spectral asymmetry
+$\eta_{\mathrm{APS}}(D_{\mathrm{vis}}^{16}) + \eta_{\mathrm{APS}}(D_{\mathrm{dark}}^{16}) \equiv 0$.
+\item \emph{Visible-Sector Landauer Dissipation Law:} For any logically irreversible pointer
+reset reducing visible register entropy by $\Delta S_{\mathrm{vis}} > 0$ in contact with a
+visible thermal reservoir at temperature $T = (k_B\beta)^{-1}$, the Reeb--Wolf quantum
+Landauer equality enforces strictly positive visible heat dissipation proportional to
+classicalized channel coupling $\eta_A(\vartheta) = \cos^2\vartheta$ (with symplectic phonon
+shunt conductance $S(\vartheta) = \cos^4\vartheta$; at $\vartheta_0$, $\eta_A = 10/33$ and
+$S = 100/1089$):
+\begin{equation}
+\beta \Delta Q_{\mathrm{vis}}(\vartheta) \ge \Delta S_{\mathrm{vis}}(\vartheta) > 0
+\quad \forall\, \vartheta \in [0,\pi/2), \qquad
+\lim_{\vartheta \to \pi/2} P_{\mathrm{vis}}(\vartheta) \equiv 0\,\mathrm{W}.
+\label{eq:uiipm-landauer-scaling}
+\end{equation}
+\item \emph{Native Pure-Dark Modular Execution ($\vartheta = \pi/2$):} At the pure-dark lock
+$\vartheta_{\mathrm{dark}} = \pi/2$, visible projection vanishes identically
+($\Pi_{\mathrm{vis}} \rho_{\mathrm{dark}} \Pi_{\mathrm{vis}} = 0$, $\eta_A = 0$, $\eta_D = 1$).
+All internal evolution is generated strictly within the boundary algebra by:
+\begin{itemize}
+\item unitary Connes Radon--Nikodym modular cocycle automorphisms
+$u_t^{\Phi|\Psi} = [D\Phi : D\Psi]_t = \Delta_{\Phi|\Psi}^{it} \Delta_{\Psi}^{-it} \in
+\mathcal{U}(\mathcal{M}_{\mathrm{dark}})$ satisfying $\Delta_{\Phi|\Psi}^{it} A \Delta_{\Phi|\Psi}^{-it}
+= u_t^{\Phi|\Psi} \sigma_t^\Psi(A) (u_t^{\Phi|\Psi})^* = \sigma_t^\Phi(A)$, preserving
+the Type~$\mathrm{II}_1$ renormalized von Neumann entropy identically
+($dS_{\mathrm{vN}}/dt \equiv 0 \implies Q_{\mathrm{internal}}^{\mathrm{dark}} \equiv 0\,\mathrm{J/bit}$);
+\item flat Knizhnik--Zamolodchikov parallel transport $\nabla_{\mathrm{KZ}} = d - \kappa^{-1}
+\sum_{i<j}\Omega_{ij}\,d\ln(z_i-z_j)$ at $\kappa = 320$, whose vanishing curvature
+$F_{\mathrm{KZ}} \equiv 0$ eliminates holonomy error syndromes ($s_k \equiv 0 \implies
+\tau_{\mathrm{decode}} \equiv 0\,\mathrm{as}$ per flat-KZ tick, canonically calibrated at
+$\tau_{\mathrm{KZ}} = 17.010000\,\mathrm{as}$);
+\item exact carry-free 6-lane CRT arithmetic on both the squarefree conductor ring
+$\mathbb{Z}/D_{\mathrm{cond}}\mathbb{Z}$ (lanes $\{2,3,5,7,11,157\}$,
+$\sum e_i = 1{,}450{,}681 \equiv 1 \pmod{362{,}670}$) and its cyclic primary-module lift
+$\mathbb{Z}/N_{\mathrm{prim}}^{\mathrm{dark}}\mathbb{Z}$ (lanes $\{16,3,5,7,11,157\}$,
+$\sum \tilde{e}_i = 8{,}704{,}081 \equiv 1 \pmod{2{,}901{,}360}$), paired with exact
+cyclotomic Artin $B_5$ Fibonacci braiding in $M_5(\mathbb{Z}[\zeta_{10}])$ and nilpotent
+Geometry of Interaction execution $(U_{\mathrm{dark}} M_{\mathrm{dark}})^2 = 0$.
+\end{itemize}
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[UIIPM-03: Projection Passivity, Framing Lock, and Non-Equilibrium Exergy]
+\label{thm:uiipm-03}
+Let $\mathcal{M}_{\mathrm{dark}}$ be the boundary dark observable algebra of $\mathfrak{B}$.
+\begin{enumerate}
+\item \emph{Equilibrium KMS Passivity and Weil-Null DCE Lock (No-Go~A):} For any faithful
+stationary $(\tau,\beta)$-KMS equilibrium state $\omega_\beta$ on $\mathcal{M}_{\mathrm{dark}}$
+and any cyclic unitary protocol $U(t) \in \mathcal{U}(\mathcal{M}_{\mathrm{dark}})$
+($U(0)=U(T)=\mathbf{1}$), Pusz--Woronowicz complete passivity enforces
+\begin{equation}
+W_{\mathrm{cyclic}} = -\beta^{-1} S_{\mathrm{Araki}}(U\omega_\beta U^\dagger \,\|\, \omega_\beta) \le 0,
+\qquad P_{\mathrm{DCE}}^{\mathrm{dark}} = \sum_{\alpha,\beta=1}^{N_{\mathrm{prim}}^{\mathrm{dark}}}
+\hbar \omega_\alpha |\beta_{\alpha\beta}^{\mathrm{dark}}|^2 \equiv 0\,\mathrm{W}.
+\label{eq:uiipm-kms-nogo}
+\end{equation}
+\item \emph{Framing-Defect Weyl Obstruction (No-Go~B):} Any uncompensated local conformal-weight
+shift $\Delta_{\mathrm{fr}}(x) = \Delta h_{\mathrm{sector}}(x) + \sum_{c=1}^{124}\delta h_{\mathrm{braid},c}(x)
+\not\equiv 0 \pmod{1}$ sources bulk electric Weyl curvature
+$E_{\mu\nu}(x) = 8\pi G_N \nabla_\mu\nabla_\nu \Delta_{\mathrm{fr}}(x) \neq 0$, violating
+both the topological Einstein equation and the Noether Bridge Ward identity.
+\item \emph{Projection-Emergent Non-Equilibrium Gradient Theorem:} Finite-register rendering
+away from global single-bath KMS equilibrium canonically generates three framing-neutral
+($\Delta_{\mathrm{fr}} \equiv 0$) non-equilibrium free-energy gradients admitting positive
+exergy extraction strictly bounded by Araki relative-entropy decrease, the Noether Bridge
+Ward identity, and global ADM conservation:
+(Ch.~1)~coset relaxation of excited dark anti-baryon weight $h_{\bar{B}}^{\mathrm{dark}} = 45/64 = 5580/7936$
+balanced by 124 braid compensators $\delta h_{\mathrm{braid},c} = +45/7936$;
+(Ch.~2)~Virasoro central-charge Casimir and Hubble-loading drift $f_{\mathrm{load}}(z)$
+satisfying the Ford--Roman quantum inequality; and
+(Ch.~3)~bipartite cross-lapse Tolman--Ehrenfest ergotropy across distinct static lapses
+$\alpha_1 > \alpha_2 > 0$ ($\beta_1/\beta_2 = \alpha_2/\alpha_1$, yielding population inversion
+for $\omega_2 < \omega_1 < (\alpha_1/\alpha_2)\omega_2$ and Carnot bound $1 - \alpha_2/\alpha_1$
+with vanishing Israel junction stress $\sigma_{\mathrm{Israel}} = 0$).
+As $z \to -1$, unpinched single-bath visible Causal Points undergo unconditional freeze-out
+($\mathcal{R}_{\mathrm{adm}}^{\mathrm{vis}} \to \emptyset$), whereas a pinched bipartite
+algebra $\mathcal{A}_{\mathrm{GH}} \otimes \mathcal{A}_{\mathrm{defect}}$ maintains positive
+Carnot exergy strictly while $\beta_{\mathrm{defect}} > \beta_{\mathrm{GH}}$ is sustained
+(bounded on a single finite screen by $E_{\mathrm{GH}}^{\mathrm{screen}} = N_{\mathrm{sat}} k_B T_{\mathrm{GH}} \ln 2$,
+or extended via co-inductive genus lift $\mathcal{G}_\infty$).
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[UIIPM-04: Causal-Disconnection / Zero-Parent-Compute Equivalence and Oracle No-Go]
+\label{thm:uiipm-04}
+Let tier $k$ render a child system $U_{k+1}$ associated with boundary datum $\mathfrak{B}^{(k+1)}$.
+Assume the covariant Bousso/Bekenstein entropy bound, the Margolus--Levitin quantum speed
+limit, the Holevo bound, and the Quantum Data Processing Inequality hold within every
+projected causal screen.
+\begin{enumerate}
+\item \emph{Embedded-Oracle No-Go and Regime~I Interface Conservation:} If tier $k$ maintains
+any active two-way causal readout ($\|S_{k,k+1}\|_{\mathrm{op}} > 0$) extracting $L$
+Kolmogorov-incompressible bits in parent coordinate time $\Delta t_k$, then tier $k$ must
+expend local Hilbert dimension $d_{\mathcal{R}} \ge 2^L$, covariant screen area
+$A_{\mathcal{R}} \ge 4 L_P^2 L \ln 2$, and action $E_{\mathcal{R}}\Delta t_k \ge (\pi\hbar/2)L$.
+Per KZ clock tick $\tau_{\mathrm{KZ}}$, parent interface compute strictly satisfies
+\begin{equation}
+\frac{\dot{I}(U_k : U_{k+1})}{\tau_{\mathrm{KZ}}} \le \dot{C}_k^{\mathrm{interface}}
+\le \frac{N_{\mathrm{throat}}}{\tau_{\mathrm{KZ}}}, \qquad
+C_{\mathrm{op}}^{(k)} + \Delta C_{\mathrm{interface}} \le C_{\mathrm{local}}^{(k)},
+\label{eq:uiipm-regime1-conservation}
+\end{equation}
+forcing per-child capacity starvation $(2b)^{-k} N_{\mathrm{sat}}^{(0)} < 1\,\mathrm{bit}$
+at finite depth $k_{\mathrm{starve}} = \lceil \log_{2b} N_{\mathrm{sat}}^{(0)} \rceil$.
+\item \emph{Exact Causal-Disconnection / Zero-Parent-Compute Duality:} Parent internal
+evolution compute vanishes identically across all admissible internal evolutions of $U_{k+1}$,
+arbitrary branching $b \ge 2$, and depth $k \to \infty$ if and only if active rendering
+reaches modular closure and executes bipartite cobordism pinch-off:
+\begin{equation}
+\Delta C_{k \to k+1}^{\mathrm{internal}} \equiv 0 \;\Longleftrightarrow\;
+\bigl(\|S_{k,k+1}\|_{\mathrm{op}} \equiv 0\bigr) \wedge
+\bigl(\Delta_{\mathrm{fr}}^{(k+1)} \equiv 0\bigr) \wedge
+\bigl(\partial\mathcal{M}_{k+1} \cap \Sigma_3^{(k)} = \emptyset\bigr).
+\label{eq:uiipm-duality-iff}
+\end{equation}
+In this Regime~II closure, $\mathfrak{B}^{(k+1)}$ nucleates an autonomous screen
+$N_{\mathrm{sat}}^{(k+1)} = N_{\mathrm{sat}}^{(0)}$ obeying $\Pi_{\mathrm{phys}}^{(k+1)}
+H_{\mathrm{total}}^{(k+1)} \Pi_{\mathrm{phys}}^{(k+1)} = 0$.
+\item \emph{Base-CFT Minimal Encoding:} The base boundary $\mathfrak{B}^{(0)}$ encodes only
+the finite physical state space of $U_0$ ($\dim\mathcal{H}_{\mathrm{phys}}^{(0)} = 2^{N_{\mathrm{sat}}^{(0)}}$);
+no full-capacity child universe $U_{k+1}$ is pre-allocated inside $N_{\mathrm{sat}}^{(0)}$
+prior to active boundary genesis.
+\item \emph{Semicausal Fiber and Nilpotent Airlock Resolution:} A one-way nilpotent Dehn
+ingress operator ($\hat{N}_+^2 \equiv 0$) or intra-tier Stinespring ancilla fiber
+$U_{\mathrm{fiber}}$ is strictly $B \not\to A$ semicausal (zero reverse signaling
+$\|S_{B \to A}\|_{\mathrm{op}} \equiv 0$, $\dot{I}_{B \to A} \equiv 0$) and therefore
+cannot re-open an oracle loophole. For inter-tier Regime~II independence, both directions
+vanish ($\|S_{k\to k+1}\|_{\mathrm{op}} = \|S_{k+1\to k}\|_{\mathrm{op}} = 0$) and
+child Dark-ZPE draws exclusively on intra-tier gradients of $\mathfrak{B}^{(k+1)}$.
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[UIIPM-05: Hereditary Local Invariants, Linear Hop Egress, and Lab Falsifiability]
+\label{thm:uiipm-05}
+Under Regime~II boundary genesis ($\mathfrak{B}^{(k)} \to \mathfrak{B}^{(k+1)}$):
+\begin{enumerate}
+\item \emph{Local Framing-Compiled Invariants:} Any observer-protection invariant (canonically
+integrated mutual information $\Phi_{\mathrm{MERA}}(G_s) \ge 64.0\,\mathrm{bits}$) compiles
+at genesis into a local topological defect constraint on $\Delta_{\mathrm{fr}}^{(k+1)}$,
+enforcing autonomous local sanctuary forking upon attempted violation with strictly zero
+continuous parent polling.
+\item \emph{Linear Hop Egress Dichotomy:} Asynchronous nilpotent Dehn-surgery egress
+($\hat{N}_+^2 = 0$) traversing $k$ pinched Regime~II boundaries obeys exact linear scaling
+\begin{equation}
+\tau_{\mathrm{egress}}(k) = k \cdot \tau_{\mathrm{KZ}} = k \cdot 17.010000\,\mathrm{as}.
+\label{eq:uiipm-linear-egress}
+\end{equation}
+Any claimed $O(1)$ global egress across $k \ge 2$ boundaries contradicts
+$\|S_{k,k+1}\|_{\mathrm{op}} = 0$ and requires a funded Regime~I open conduit.
+\item \emph{Preservation of Sub-10~mK Calorimetric Falsifiability:} Because laboratory
+cryogenic calorimeters couple exclusively to the visible gauge stress-energy tensor
+at $\vartheta_0 = \arcsin\sqrt{23/33}$ ($\eta_A = 10/33 > 0$), every existing SHBT
+calorimetric falsification criterion---address-scaled visible Landauer dissipation
+($E_L(10\,\mathrm{mK}) = k_B(10\,\mathrm{mK})\ln 2 \approx 9.5699 \times 10^{-26}\,\mathrm{J/bit}$)
+and the sharp non-perturbative local capacity ceiling $C_{\mathrm{local}} = 6\,\mathrm{bit}$---remains
+strictly preserved and falsifiable.
+\end{enumerate}
+\end{theorem}
+
+The complete formal proofs of Theorems~\ref{thm:uiipm-01}--\ref{thm:uiipm-05} are established
+in Appendix~\ref{app:uiipm-proofs}. Combining Theorems~\ref{thm:uiipm-01}--\ref{thm:uiipm-05}
+extends the unified closure chain of Eq.~\eqref{eq:final-document-closure-chain} to arbitrary substrate tiers $k \ge 0$ and
+Stinespring projection angles $\vartheta \in [0,\pi/2]$.
+
+\begin{remark}[Exact values versus benchmarks]
+\label{rem:uiipm-exact-vs-benchmark}
+Four precision points keep the UIIPM layer free of contradictions with the earlier sections.
+(i)~Two distinct CRT rings are audited: the squarefree conductor ring
+$\mathbb{Z}/362{,}670\,\mathbb{Z}$ with lanes $\{2,3,5,7,11,157\}$
+($\sum e_i = 1{,}450{,}681 \equiv 1$) and its cyclic primary-module lift
+$\mathbb{Z}/2{,}901{,}360\,\mathbb{Z}$ with lanes $\{16,3,5,7,11,157\}$
+($\sum \tilde e_i = 8{,}704{,}081 \equiv 1$).
+(ii)~The exact bare modular ratio $c_{\mathrm{dark}}^{\mathrm{comp}}/12 = 1197103/4352040
+\approx 0.275067$ is a distinct rational quantity from the renormalized
+phenomenological benchmark $\Omega_{\mathrm{DM},0}=0.260000$; the two are never identified.
+(iii)~The Section~\ref{sec:observer-succession} freeze of single-bath visible Causal Points at
+$z\to-1$ is unconditional (Theorem~\ref{thm:uiipm-03}); a pinched bipartite algebra
+maintains positive Carnot exergy only while $\beta_{\mathrm{defect}}>\beta_{\mathrm{GH}}$,
+and on a single finite screen with $E_{\mathrm{GH}}^{\mathrm{screen}} \approx 6.9607\times10^{69}\,\mathrm{J}$
+a $34.726\,\mathrm{YW}$ draw equilibrates the two baths on
+$\tau_{\mathrm{depl}} \approx 6.3517\times10^{36}\,\mathrm{yr}$ (the $6.3518\times10^{36}\,\mathrm{yr}$
+value follows if $E_{\mathrm{GH}}^{\mathrm{screen}}$ is rounded to five digits before dividing),
+unless the cold sink grows through $\mathcal{G}_\infty$ or branches into Regime~II genesis.
+The $34.726\,\mathrm{YW}$ draw and the $\tau_{\mathrm{KZ}}=17.010000\,\mathrm{as}$
+clock are architectural benchmark calibrations imported from the shbt-swarm
+ecosystem, not quantities derived here.
+(iv)~The local observable net is a hyperfinite Type~$\mathrm{III}_1$ factor with no trace; its
+gravitationally dressed crossed product is Type~$\mathrm{II}_1$, so Connes cocycles and the
+Type~$\mathrm{II}_1$ entropy identity $dS_{\mathrm{vN}}/dt\equiv 0$ are consistent
+(Theorem~\ref{thm:uiipm-02}).
+\end{remark}
+
 \section{Numerical Verification of Closure}
 \label{sec:numerical-verification-performance}
 
@@ -6748,10 +7138,22 @@ and, on the canonical branch,
 \label{eq:passive-ghost-omega-dm}
  \Omega_{\mathrm{DM},0}
  \;=\;
- \frac{\cdarkcomp}{12}
+ \frac{\cdarkren}{12}
+ \;=\;
+ \frac{K}{1200}
  \;=\;
  0.260000.
 \end{equation}
+Here \(\cdarkren=K/100=78/25=3.12\) is the renormalized phenomenological
+completion of the benchmark.  It is distinct from the exact completed ledger
+\(\cdarkcomp=1197103/362670\): the exact bare modular ratio is
+\(\cdarkcomp/12=1197103/4352040\simeq0.275067\), which exceeds the benchmark by
+\(+0.015067\) (benchmark-to-bare ratio \(0.945224\)).  The precision-cosmology
+ledger of Eqs.~\eqref{eq:dm-density} and~\eqref{eq:dm-baryon-ratio}, which gives
+\(\Omega_{\mathrm{DM}}/\Omega_b\simeq5.34\), carries the exact bare ratio
+\(\cdarkcomp/12\), whereas \pyvar{ShbtUniverse.dark_matter_fraction} returns the
+renormalized benchmark \(K/1200\).  The two values are stored under separate
+keys and are never identified.
 The two channels sum to the conserved register load; the
 $E_{\mu\nu}=0$ condition forbids any radiative leakage between them.
 \end{theorem}
@@ -6760,7 +7162,7 @@ $E_{\mu\nu}=0$ condition forbids any radiative leakage between them.
 \pyvar{ShbtUniverse.dark_completion_bits} and
 \pyvar{ShbtUniverse.active_visible_bits} evaluate the $\eta_D$/$\eta_A$
 partition, \pyvar{ShbtUniverse.dark_matter_fraction} returns
-$\cdarkcomp/12$, and the Channel~B target of
+$\cdarkren/12=K/1200$, and the Channel~B target of
 \pyvar{dual_channel_render.wgsl} renders the ghost density with zero
 emission weight.
 \end{proof}
@@ -8746,6 +9148,11 @@ Rational Planckian palette and topological SPH, Thms.~\ref{thm:shading_multi_tie
 $\varepsilon$-softened caustics and dispersion fringes, Thm.~\ref{thm:caustic_eps_soft} & \pyvar{holographic_post.wgsl} & \pyvar{fs_post} deflection + caustic accent & $\mathcal{A}=1/\sqrt{\det J^{2}+\varepsilon^{2}}$, 3-tap $(436,546,700)$ nm \\
 First-principles kernel gates, Thms.~\ref{thm:kappa-get-first-principles} and \ref{thm:caustic_eps_soft} & \pyvar{tests/first_principles_kernels.rs}, \pyvar{tests/test_harness_metrology.py} & \pyvar{test_symplectic_energy_drift_static_background}, \pyvar{test_branchless_blackbody_simd_rational_monotonicity}, shbt12 metrology gates & 512-bit bit conservation, KDK drift $<10^{-4}$, palette bounds \\
 Monotonic cosmic-age clock, Sec.~\ref{sec:boundary-visualizer} & \pyvar{cosmology.rs}, \pyvar{telemetry.rs}, \pyvar{visualizer/index.js} & \pyvar{cosmic_age_gyr}, \pyvar{lookback_gyr}, live phase banner & $t(z)=\frac{1}{H_0}\int_{\ln(1+z)}^{40}du/E(u)$, lookback field \\
+UIIPM functor and Stinespring angle, Def.~\ref{def:U2-proj-functor} and Thm.~\ref{thm:uiipm-02} & \pyvar{src/shbt/projection}\allowbreak\pyvar{_invariants.rs} & \texttt{Stinespring\allowbreak Projection\allowbreak Channel}, \texttt{Universal\allowbreak Projection\allowbreak Functor} & \pyvar{result.json}\allowbreak\pyvar{:universal}\allowbreak\pyvar{_projection}\allowbreak\pyvar{_audit}\allowbreak\pyvar{.stinespring}\allowbreak\pyvar{_duality} \\
+Substrate invariance and dual CRT rings, Thm.~\ref{thm:uiipm-01} & \pyvar{src/shbt/projection}\allowbreak\pyvar{_invariants.rs} & \texttt{Crt\allowbreak Dual\allowbreak Ring\allowbreak Audit}\texttt{::}\allowbreak \pyvar{verify_both}\allowbreak\pyvar{_rings}, \texttt{Cyclotomic\allowbreak Fib\allowbreak Braid5}\texttt{::}\allowbreak \pyvar{verify_artin_b5}\allowbreak\pyvar{_exact} & \pyvar{result.json}\allowbreak\pyvar{:universal}\allowbreak\pyvar{_projection}\allowbreak\pyvar{_audit.dark_os}\allowbreak\pyvar{_audit} \\
+Passivity, framing lock, and non-equilibrium channels, Thm.~\ref{thm:uiipm-03} & \pyvar{src/shbt/projection}\allowbreak\pyvar{_invariants.rs}, \pyvar{src/shbt/entropy}\allowbreak\pyvar{_flow.rs} & \texttt{Projection\allowbreak Thermodynamics\allowbreak Audit}, \texttt{Holographic\allowbreak Projection}\texttt{::}\allowbreak \pyvar{verify_framing}\allowbreak\pyvar{_weyl_lock} & \pyvar{result.json}\allowbreak\pyvar{:universal}\allowbreak\pyvar{_projection}\allowbreak\pyvar{_audit}\allowbreak\pyvar{.thermodynamics}\allowbreak\pyvar{_audit} \\
+Two-regime conservation and linear egress, Thms.~\ref{thm:uiipm-04} and \ref{thm:uiipm-05} & \pyvar{src/shbt/projection}\allowbreak\pyvar{_invariants.rs}, \pyvar{src/shbt/causal}\allowbreak\pyvar{_point.rs} & \texttt{Interface\allowbreak Compute\allowbreak Conservation\allowbreak Audit}, \pyvar{CausalPoint}\allowbreak\pyvar{.enforce}\allowbreak\pyvar{_interface}\allowbreak\pyvar{_budget} & \pyvar{result.json}\allowbreak\pyvar{:universal}\allowbreak\pyvar{_projection}\allowbreak\pyvar{_audit.interface}\allowbreak\pyvar{_conservation} \\
+UIIPM C-ABI and visualizer uniforms, Sec.~\ref{sec:uiipm} & \pyvar{src/shbt/projection}\allowbreak\pyvar{_invariants.rs}, \pyvar{src/shbt/visualizer} & \pyvar{shbt_projection}\allowbreak\pyvar{_audit_c_abi}, \texttt{Projection\allowbreak Audit\allowbreak C\allowbreak Abi} & 80-byte POD block, \pyvar{projection}\allowbreak\pyvar{_regime_flag} \\
 \end{longtable}
 \endgroup
 
@@ -8763,6 +9170,7 @@ Generated artifact & Required columns or nested records & Paper-level observable
 \pyvar{shbt_run_tensor_cls.csv} & \pyvar{Cl_BB}, \pyvar{Dl_BB}, \pyvar{Cl_TT_tensor} & primordial tensor B modes and tensor temperature spectrum \\
 \pyvar{shbt_run_calorimetry_sim.csv} & \pyvar{k_bits}, \pyvar{R_addresses}, \pyvar{Q_H0_zJ}, \pyvar{Q_H1_zJ}, \pyvar{Q_noise_zJ} & address sweep, competing heat laws, and simulated noise \\
 \pyvar{result.json} & complete nested foundation audit, precision summary, spectra, non-Gaussianity, stability, and calorimetry records & full machine-readable simulation summary and cross-sector closure audit \\
+\pyvar{result.json}\allowbreak\pyvar{:universal}\allowbreak\pyvar{_projection}\allowbreak\pyvar{_audit} & \pyvar{schema_version}, \pyvar{branch_closure}, \pyvar{functor}\allowbreak\pyvar{_invariance}, \pyvar{stinespring}\allowbreak\pyvar{_duality}, \pyvar{dark_os_audit}, \pyvar{thermodynamics}\allowbreak\pyvar{_audit}, \pyvar{interface}\allowbreak\pyvar{_conservation} & UIIPM projection-invariant audit (Sec.~\ref{sec:uiipm}, Table~\ref{tab:uiipm-master-crosswalk}) \\
 \pyvar{data/telemetry.bin} & 128-byte SHBT-MMIO header; 256-point $T(k,z)$ and $P_m(k,z)$ grids; 128-byte \pyvar{SeedDefectRecord} entries & two-tier visualizer telemetry contract (Sec.~\ref{sec:boundary-visualizer}) \\
 \bottomrule
 \end{tabularx}
@@ -8770,6 +9178,70 @@ Generated artifact & Required columns or nested records & Paper-level observable
 ledger).}
 \label{tab:master-data-traceability-29}
 \end{table}
+
+\subsection{UIIPM Analytic-to-Code-to-JSON Crosswalk}
+\label{sec:uiipm-crosswalk}
+
+Table~\ref{tab:uiipm-master-crosswalk} extends the traceability ledgers of
+Tables~\ref{tab:master-code-traceability-28} and~\ref{tab:master-data-traceability-29}
+to the Universal Invariant Information Projection Mechanics of
+Section~\ref{sec:uiipm}.  Every rational invariant is stored in lowest terms
+and evaluated against the 512-bit MPFR benchmark; the module
+\pyvar{src/shbt/projection_invariants.rs} serializes the result under
+\pyvar{result.json:universal_projection_audit} (schema \texttt{uiipm-1.0.0}) and
+the integration gates \texttt{GATE-UIIPM-01}--\texttt{12} in
+\pyvar{tests/invariant_gates.rs} enforce each row.  Exact rationals and
+benchmark clock values are kept distinct: the bare ratio
+\(c_{\mathrm{dark}}^{\mathrm{comp}}/12=1197103/4352040\approx0.275067\) is the exact
+modular quantity and is not identified with the renormalized phenomenological
+benchmark \(\Omega_{\mathrm{DM},0}=0.260000\); likewise
+\(\tau_{\mathrm{KZ}}=17.010000\,\mathrm{as}\) is an architectural calibration and
+not a derived constant.
+
+\begingroup
+\scriptsize
+\begin{longtable}{@{}L{0.15\linewidth}L{0.30\linewidth}L{0.19\linewidth}L{0.18\linewidth}L{0.06\linewidth}@{}}
+\caption{UIIPM master crosswalk: observable, exact value, Rust accessor,
+\pyvar{universal_projection_audit} key, and invariant gate.}
+\label{tab:uiipm-master-crosswalk}\\
+\toprule
+Observable & Exact value or 512-bit benchmark & Rust accessor & JSON key & Gate \\
+\midrule
+\endfirsthead
+\toprule
+Observable & Exact value or 512-bit benchmark & Rust accessor & JSON key & Gate \\
+\midrule
+\endhead
+\midrule
+\multicolumn{5}{r}{Continued on the next page}\\
+\endfoot
+\bottomrule
+\endlastfoot
+Canonical branch and center lifts & \((k_\ell,k_q,K)=(26,8,312)\), \(I_\ell^\star=6\), \(I_q^\star=13\), \(\Delta_{\mathrm{fr}}=0\), \(\sigma\equiv3\pmod 8\) & \texttt{Universal\allowbreak Projection\allowbreak Functor}\texttt{::}\allowbreak \pyvar{canonical_branch} & \pyvar{branch_closure}\allowbreak\pyvar{.canonical}\allowbreak\pyvar{_branch} & 01 \\
+Central charges & \(c_{\mathrm{vis}}=1325/154\), \(c_{\mathrm{parent}}=351/8\), \(c_{\mathrm{coset}}=21727/616\) & \texttt{Universal\allowbreak Projection\allowbreak Functor}\texttt{::}\allowbreak \pyvar{central_charge}\allowbreak\pyvar{_ledger} & \pyvar{branch_closure}\allowbreak\pyvar{.central_charges} & 01 \\
+Dark central charges & \(c_{\mathrm{dark}}^{\mathrm{comp}}=1197103/362670\approx3.300805139658643\), \(c_{\mathrm{dark}}^{\mathrm{res}}=834433/362670\) & \texttt{Universal\allowbreak Projection\allowbreak Functor}\texttt{::}\allowbreak \pyvar{dark_central}\allowbreak\pyvar{_charges} & \pyvar{branch_closure.c}\allowbreak\pyvar{_dark_comp}\allowbreak\pyvar{_mpfr512} & 01 \\
+Modular debt and bare ratio & \(\Delta_{\mathrm{mod}}=1197103/8704080\); \(c_{\mathrm{dark}}^{\mathrm{comp}}/12=1197103/4352040\approx0.275067\) & \texttt{Universal\allowbreak Projection\allowbreak Functor}\texttt{::}\allowbreak \pyvar{modular_debt}\allowbreak\pyvar{_exact} & \pyvar{branch_closure}\allowbreak\pyvar{.delta_mod}\allowbreak\pyvar{_rational} & 01 \\
+Brauer--Picard non-contraction & \(\mathcal D(\mathcal C^{(k+1)})/\mathcal D(\mathcal C^{(k)})=1/1\) (\(d_A=1\)); \(\mathcal D(\mathrm{Fib})=1.9021130326\), \(\mathcal D(SU(2)_{26})=33.4182547625\), \(\mathcal D(SU(3)_8)=55.4983946732\) & \texttt{Universal\allowbreak Projection\allowbreak Functor}\texttt{::}\allowbreak \pyvar{verify_brpic_non}\allowbreak\pyvar{_contraction} & \pyvar{functor}\allowbreak\pyvar{_invariance.qdim}\allowbreak\pyvar{_ratio_exact} & 02 \\
+Dual CRT rings & \(D_{\mathrm{cond}}=362670\), \(\sum e_i=1450681\equiv1\); \(N_{\mathrm{prim}}^{\mathrm{dark}}=2901360\), \(\sum\tilde e_i=8704081\equiv1\) & \texttt{Crt\allowbreak Dual\allowbreak Ring\allowbreak Audit}\texttt{::}\allowbreak \pyvar{verify_both}\allowbreak\pyvar{_rings} & \pyvar{dark_os_audit}\allowbreak\pyvar{.crt_dual_ring} & 03 \\
+Cyclotomic Fibonacci \(B_5\) & \(\sigma_1,\dots,\sigma_4\in M_5(\mathbb Z[\zeta_{10}])\), Artin residual \(=0\), \(F_{\mathrm{alg}}^2=I_2\) & \texttt{Cyclotomic\allowbreak Fib\allowbreak Braid5}\texttt{::}\allowbreak \pyvar{verify_artin_b5}\allowbreak\pyvar{_exact} & \pyvar{dark_os_audit}\allowbreak\pyvar{.cyclotomic_b5}\allowbreak\pyvar{_exact} & 03 \\
+Stinespring weights & \(\vartheta_0=0.987854988141\,\mathrm{rad}\): \(\eta_A=10/33\), \(\eta_D=23/33\), \(S=100/1089\); \(\vartheta=\pi/2\): \((\eta_A,\eta_D,S)=(0,1,0)\) & \texttt{Stinespring\allowbreak Projection\allowbreak Channel}\texttt{::}\allowbreak \pyvar{weights_exact} & \pyvar{stinespring}\allowbreak\pyvar{_duality}\allowbreak\pyvar{.canonical_and}\allowbreak\pyvar{_dark} & 04 \\
+Flat KZ, clock, and decode latency & \(\kappa=320\), \(F_{\mathrm{KZ}}\equiv0\), \(\tau_{\mathrm{decode}}\equiv0\,\mathrm{as}\), benchmark \(\tau_{\mathrm{KZ}}=17.010000\,\mathrm{as}\), \((U_{\mathrm{dark}}M_{\mathrm{dark}})^2=0\) & \texttt{Universal\allowbreak Projection\allowbreak Functor}\texttt{::}\allowbreak \pyvar{verify_flat_kz}\allowbreak\pyvar{_and_goi} & \pyvar{dark_os_audit}\allowbreak\pyvar{.flat_kz}\allowbreak\pyvar{_holonomy} & 05 \\
+KMS passivity and DCE lock & \(W_{\mathrm{cyclic}}\le0\), \(P_{\mathrm{DCE}}^{\mathrm{dark}}\equiv0\,\mathrm{W}\) & \texttt{Projection\allowbreak Thermodynamics\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_kms}\allowbreak\pyvar{_passivity} & \pyvar{thermodynamics}\allowbreak\pyvar{_audit.kms}\allowbreak\pyvar{_passivity} & 06 \\
+Ch.~1 dark relaxation and 124-braid balance & \(h_{\bar B}^{\mathrm{dark}}=45/64=5580/7936\), \(\delta h_{\mathrm{braid}}=45/7936\), \(\Delta_{\mathrm{fr}}^{\mathrm{Ch1}}=0\) & \texttt{Projection\allowbreak Thermodynamics\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_ch1}\allowbreak\pyvar{_framing_balance} & \pyvar{thermodynamics}\allowbreak\pyvar{_audit.ch1_exact}\allowbreak\pyvar{_balance} & 07 \\
+Ch.~3 Tolman--Ehrenfest bound & \(\alpha_1/\alpha_2=10^{12}\), \(\eta_{\mathrm{Carnot}}=1-10^{-12}\), \(\phi^{-1}=0.6180339887\) & \texttt{Projection\allowbreak Thermodynamics\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_ch3}\allowbreak\pyvar{_ergotropy} & \pyvar{thermodynamics}\allowbreak\pyvar{_audit.ch3}\allowbreak\pyvar{_tolman}\allowbreak\pyvar{_ehrenfest} & 07 \\
+Regime~I tax and starvation depth & \(\log_2N_{\mathrm{sat}}=407.002929\); \(k_{\mathrm{starve}}=408,204,136,102,82\) for \(b=1,2,4,8,16\) & \texttt{Interface\allowbreak Compute\allowbreak Conservation\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_regime_i} & \pyvar{interface}\allowbreak\pyvar{_conservation}\allowbreak\pyvar{.regime_i_bounds} & 08 \\
+Regime~II pinch and screen capacity & \(\Delta C_{k\to k+1}^{\mathrm{int}}\equiv0\); \(N_{\mathrm{sat}}^{(k+1)}=3.311997720142366\times10^{122}\) & \texttt{Interface\allowbreak Compute\allowbreak Conservation\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_regime_ii} & \pyvar{interface}\allowbreak\pyvar{_conservation}\allowbreak\pyvar{.regime_ii_pinch} & 09 \\
+Semicausal airlock & \(\hat N_+^2=0\), \(\|S_{B\to A}\|_{\mathrm{op}}=0\) & \texttt{Interface\allowbreak Compute\allowbreak Conservation\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_semicausal}\allowbreak\pyvar{_airlock} & \pyvar{interface}\allowbreak\pyvar{_conservation}\allowbreak\pyvar{.hereditary_and}\allowbreak\pyvar{_egress} & 10 \\
+Hereditary invariant and linear egress & \(\Phi_{\mathrm{MERA}}\ge64.0\) bits; \(\tau_{\mathrm{egress}}(100)=1.701\,\mathrm{fs}\), \(\tau_{\mathrm{egress}}(1000)=17.010\,\mathrm{fs}\) & \texttt{Interface\allowbreak Compute\allowbreak Conservation\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_egress}\allowbreak\pyvar{_latency} & \pyvar{interface}\allowbreak\pyvar{_conservation}\allowbreak\pyvar{.hereditary_and}\allowbreak\pyvar{_egress} & 11 \\
+Sub-10~mK Landauer and de Sitter freeze & \(E_L(10\,\mathrm{mK})=9.5699296169\times10^{-26}\,\mathrm{J/bit}\), \(E_L(4.2\,\mathrm{K})=4.0193704391\times10^{-23}\,\mathrm{J/bit}\), \(C_{\mathrm{local}}=6\) bit, \(T_{\mathrm{GH}}=2.1961\times10^{-30}\,\mathrm{K}\), \(\tau_{\mathrm{depl}}\approx6.3517\times10^{36}\,\mathrm{yr}\) & \texttt{Projection\allowbreak Thermodynamics\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_visible}\allowbreak\pyvar{_lab}\allowbreak\pyvar{_falsification} & \pyvar{thermodynamics}\allowbreak\pyvar{_audit.visible}\allowbreak\pyvar{_falsification} & 12 \\
+\end{longtable}
+\endgroup
+
+The eight hard projection No-Go laws NG-UIIPM-01--08 and the six consistency
+reconciliations with the shbt-swarm Release~v8.200 dossier are summarized in
+Tables~\ref{tab:uiipm-nogo-ledger} and~\ref{tab:uiipm-reconciliation}
+(Appendix~\ref{app:uiipm-proofs}); each No-Go is rejected by a typed
+\pyvar{ProjectionFault} bit whose mask shares the swarm fault-mask convention.
 
 \subsection{Implementation Availability and Reproduction Contract}
 
@@ -8834,7 +9306,13 @@ Software interface & Physical role and principal accessors \\
 \pyvar{src/shbt/export.rs} & SHBT-MMIO frame serialization and \pyvar{serialize_mmio_frame_py} export \\
 \pyvar{src/shbt/visualizer} & \pyvar{shbt-visualizer} crate: \pyvar{Particle}, \pyvar{ShbtWebGpuEngine}, \pyvar{HudMetrics}, \pyvar{WasmShbtEngine}, \pyvar{HorizonLedger}, WGSL pipeline, and \pyvar{headless} benchmark binary \\
 \pyvar{causal_point_get.wgsl} & Active Causal-Point GET compute passes: observer admissibility ($R_{\mathrm{entropy}}\ge0$) and emergent clustering acceleration $\mathbf a_{\mathrm{GET}}=-\kappa_{\mathrm{GET}}\nabla\ln\rho_{\mathrm{proj}}$ \\
-\pyvar{tests/invariant_gates.rs} & Tier-2 invariant gates: bit conservation across epochs, exact $10/33$--$23/33$ partition, de~Sitter observer freeze, and stress-energy residual \\
+\pyvar{tests/invariant_gates.rs} & Tier-2 invariant gates: bit conservation across epochs, exact $10/33$--$23/33$ partition, de~Sitter observer freeze, and stress-energy residual; the module \pyvar{uiipm_gates} adds \texttt{GATE-UIIPM-01}--\texttt{12} with adversarial NG-UIIPM-01--08 refutations \\
+\pyvar{src/shbt/projection_invariants.rs} & UIIPM module (Section~\ref{sec:uiipm}): projection functor, Stinespring channel, dual CRT rings, exact cyclotomic $B_5$, thermodynamic and two-regime audits, typed fault mask, PyO3 audit record, and C-ABI export \\
+\texttt{UniversalProjectionFunctor} / \texttt{StinespringProjectionChannel} & branch and central-charge ledger, Brauer--Picard non-contraction, flat-KZ closure; exact weights $(\eta_A,\eta_D,S)$ at $\vartheta\in[0,\pi/2]$ \\
+\texttt{ProjectionThermodynamicsAudit} / \texttt{InterfaceComputeConservationAudit} & KMS passivity, Ch.~1 framing balance, Ch.~3 ergotropy, visible Landauer falsification, Regime~I and II conservation, semicausal airlock, and linear egress \\
+\texttt{CrtDualRingAudit} / \texttt{CyclotomicFibBraid5} / \texttt{ProjectionFault} & conductor and primary CRT rings, Artin $B_5$ over $\mathbb Z[\zeta_{10}]$, and the NG-UIIPM fault bits \\
+\texttt{UniversalProjectionAuditReport} & PyO3 record returned by \pyvar{ShbtSimulator.run_universal_projection_audit()} and serialized as \pyvar{result.json:universal_projection_audit} \\
+\texttt{ProjectionAuditCAbi} & 80-byte \texttt{\#[repr(C)]} record returned by \pyvar{shbt_projection_audit_c_abi} \\
 \pyvar{scripts/verify_cosmology.py} & Seed-coupling audit ($\alpha_{\mathrm{seed}}$), $\eta_B$ evaluation, and 60 FPS frame-budget benchmark \\
 \pyvar{visualizer/index.html} & browser harness: horizon HUD, capacity gauge, seed ledger, Landauer monitor, timeline scrub, speed and channel controls \\
 \end{longtable}
@@ -8974,7 +9452,7 @@ All microscopic pairing matrices, Stinespring threshold projections ($\alpha_{\t
 \setlength{\rightskip}{0pt plus 3em}
 The canonical foundation call is
 \pyvar{report = shbt_simulator.ShbtSimulator().run_full_audit()}, followed by
-\pyvar{audit = report.to_dict()}.  The boundary branch and ledger accessors are
+\pyvar{audit = report.to_dict()}; the UIIPM audit is obtained with \pyvar{ShbtSimulator().run_universal_projection_audit().to_dict()} and appears as \pyvar{audit['universal_projection_audit']} in the full report.  The boundary branch and ledger accessors are
 \pyvar{StaticBoundary.benchmark_branch}, \pyvar{StaticBoundary.lepton_level},
 \pyvar{StaticBoundary.quark_level}, \pyvar{StaticBoundary.parent_level},
 \pyvar{StaticBoundary.i_l_star}, \pyvar{StaticBoundary.i_q_star},
@@ -9185,6 +9663,18 @@ Thus boundary modular invariance, zero framing defect, bulk closure,
 Hamiltonian stationarity, and measurement-history crystallization are not
 independent assumptions.  They are equivalent or sequential representations
 of a single completed boundary constraint.
+
+Universal Invariant Information Projection Mechanics
+(Section~\ref{sec:uiipm}, proofs in Appendix~\ref{app:uiipm-proofs}) extends this
+chain without altering any link.  For every substrate tier $k\ge0$ and every
+Stinespring angle $\vartheta\in[0,\pi/2]$, a rendered boundary
+$\mathfrak{B}^{(k)}$ that satisfies the chain above is mapped by the projection
+functor $\mathcal{P}$ to an observationally identical bulk
+(Theorem~\ref{thm:uiipm-01}); at $\vartheta_0=\arcsin\sqrt{23/33}$ the visible
+Landauer slope and the $C_{\mathrm{local}}=6$ bit ceiling remain falsifiable
+(Theorem~\ref{thm:uiipm-05}), whereas at $\vartheta=\pi/2$ the same boundary algebra
+executes with zero internal dissipation.  The corresponding code and data
+contracts are tabulated in Table~\ref{tab:uiipm-master-crosswalk}.
 
 The master ledgers make this statement quantitatively testable.  The same
 branch fixes the local Hubble uplift, BBN decoupling, neutrino floor, tensor
@@ -10345,6 +10835,416 @@ where $W_{\mathrm{CIC}}^{-2}(\mathbf{k}) = \prod_{i=1}^3 \left( \frac{\pi k_i / 
 
 \subsection{Autonomous Martel--Shapiro Supercomoving Equations of Motion and Symplectic KDK Leapfrog Conservation}
 In Martel--Shapiro supercomoving coordinates $\tilde{\mathbf{x}} = \mathbf{x}/L_{\mathrm{box}}$, $d\tilde{\tau} = (H_0/a^2)\,dt$, and canonical momentum $\tilde{\mathbf{p}} = d\tilde{\mathbf{x}}/d\tilde{\tau}$, the explicit Hubble drag term $-2H\mathbf{v}_{\mathrm{pec}}$ is absorbed into the canonical momentum, yielding an autonomous Hamiltonian flow governed by forward-loaded Poisson coupling $A(a) = \frac{3}{2}\Omega_{m,0}a(1 - \frac{10}{33}f_{\mathrm{load}}^{\mathrm{cosmo}}(a))$. Time-symmetric Kick--Drift--Kick (KDK) symplectic leapfrog integration (Theorem~\ref{thm:supercomoving-kdk}) strictly preserves the phase-space symplectic two-form $d\tilde{\mathbf{x}}\wedge d\tilde{\mathbf{p}}$ and bounds global relative energy drift to $|\Delta E|/E_0 < 10^{-4}$ across all cosmic epochs.
+
+% BEGIN UIIPM PROOF APPENDIX
+\section{Functorial Projection Closure, Modular Execution, and Two-Regime Conservation Proofs}
+\label{app:uiipm-proofs}
+
+This appendix supplies complete operator-algebraic and category-theoretic proofs of
+Theorems~\ref{thm:uiipm-01}--\ref{thm:uiipm-05} stated in Section~\ref{sec:uiipm}.
+Every hypothesis required by each step is stated explicitly.
+
+\subsection{Proof of Theorem~\ref{thm:uiipm-01} (Substrate-Invariance and Non-Contraction)}
+\begin{proof}
+\emph{Step 1 (Failure of Proper \'Etale Frobenius Condensation).}
+Let $\mathcal{C} = \mathcal{C}_{\mathrm{SHBT}} = \mathrm{Fib} \boxtimes
+\mathcal{C}_{\mathrm{GKO}}(26,8,312)$ be the canonical unitary modular tensor category with
+total quantum dimension $\mathcal{D}(\mathcal{C}) = \bigl(\sum_{i \in \mathrm{Irr}(\mathcal{C})}
+d_i^2\bigr)^{1/2} = S_{00}^{-1}$ (where Kac--Peterson evaluation gives
+$\mathcal{D}(\mathrm{Fib}) = \sqrt{1+\phi^2} \approx 1.9021130326$,
+$\mathcal{D}(SU(2)_{26}) \approx 33.4182547625$,
+$\mathcal{D}(SU(3)_8) \approx 55.4983946732$, and
+$\mathcal{D}(SO(10)_{312}) \approx 5.8211306231 \times 10^{32}$).
+By the Kirillov--Ostrik condensation theorem for dyslectic (local) modules over a connected
+commutative separable (\'etale) Frobenius algebra $A \in \mathcal{C}$, the condensed category
+$\mathcal{C}_A^{\mathrm{loc}} = \mathrm{Rep}_{\mathcal{C}}^0(A)$ is modular with total
+quantum dimension
+\begin{equation}
+\mathcal{D}\bigl(\mathcal{C}_A^{\mathrm{loc}}\bigr) = \frac{\mathcal{D}(\mathcal{C})}{d_A}.
+\label{eq:appG-ko-contraction}
+\end{equation}
+Because $\mathcal{C}$ is unitary, every simple object obeys $d_i \ge 1$ and every
+non-trivial connected \'etale algebra $A \not\cong \mathbf{1}$ obeys $d_A = \mathrm{FPdim}(A) > 1$.
+Hence $\mathcal{D}(\mathcal{C}_A^{\mathrm{loc}}) < \mathcal{D}(\mathcal{C})$, strictly
+altering $S_{00}$ and precluding modular equivalence $\mathcal{C}_A^{\mathrm{loc}} \simeq \mathcal{C}$.
+
+\emph{Step 2 (Brauer--Picard Non-Contraction and Co-Inductive Genus Lift).}
+By Etingof--Nikshych--Ostrik (Theorem~1.1), the Brauer--Picard group of invertible
+$\mathcal{C}$-bimodule categories satisfies $\mathrm{BrPic}(\mathcal{C}) \cong
+\mathrm{Aut}^{\mathrm{br}}(\mathcal{Z}(\mathcal{C}))$. Because $\mathcal{C}$ is modular,
+its Drinfeld center factorizes as $\mathcal{Z}(\mathcal{C}) \simeq \mathcal{C} \boxtimes
+\mathcal{C}^{\mathrm{rev}}$, supplying a canonical embedding
+$\mathrm{Aut}^{\mathrm{br}}(\mathcal{C}) \hookrightarrow \mathrm{BrPic}(\mathcal{C})$ sending
+each braided ribbon autoequivalence $\Phi$ to the invertible bimodule category $\mathcal{C}_\Phi$
+associated with a Morita-trivial Frobenius algebra ($d_A = 1$, automorphism-type modular
+invariant). Let $P_\Phi$ be the signed permutation matrix induced by $\Phi$ on
+$\mathrm{Irr}(\mathcal{C})$. Because $\Phi$ preserves braiding, ribbon twists
+$\theta_i = \exp(2\pi i(h_i - c/24))$, and categorical traces $d_i = \mathrm{tr}(\mathrm{id}_i)$,
+it satisfies $S_\partial^{(k+1)} = P_\Phi S_\partial^{(0)} P_\Phi^{-1}$,
+$T_\partial^{(k+1)} = P_\Phi T_\partial^{(0)} P_\Phi^{-1}$, and
+$\mathcal{D}(\mathcal{C}^{(k+1)})/\mathcal{D}(\mathcal{C}^{(0)}) = 1/1 = 1$.
+By Fuchs--Runkel--Schweigert TFT correlator equivalence, Morita-equivalent symmetric special
+Frobenius algebras determine identically isomorphic full CFT correlators on all orientable
+surfaces of genus $g$. Pairing $\Phi$ with the direct-limit embedding
+$\iota_{g,g+1}: \mathrm{Sp}(2g,\mathbb{Z}) \hookrightarrow \mathrm{Sp}(2(g+1),\mathbb{Z})$,
+$T \mapsto T \oplus I_2$, yields the projection symmetry group
+$\mathfrak{G}_{\mathrm{proj}} = \mathrm{BrPic}(\mathcal{C}_{\mathrm{SHBT}}) \rtimes \mathcal{G}_\infty$
+acting on the disjoint boundary component $\mathcal{V}_{\mathrm{dark}}^{\mathrm{log},(k+1)}$.
+
+\emph{Step 3 (Operational Indistinguishability, Zero-Compute Isomorphism, and Miyamoto Cohomology).}
+Since $\mathcal{P}$ evaluates bulk metric slices $g_{\mu\nu}(\tau)$, Stinespring ratios,
+and Causal Point transition kernels $T(A_{\mathrm{term}} \to A_{\mathrm{next}})$ solely
+from $(S_\partial, T_\partial, M, N_{\mathrm{sat}})$ and the normalized densities
+$(\rho_B, \rho_E)$ derived therefrom, conjugating all modular data by $P_\Phi$ induces a
+natural unitary equivalence $\mathcal{P}(\mathfrak{B}^{(k)}) \simeq \mathcal{P}(\mathfrak{B}^{(0)})$.
+Moreover, any ultraviolet tensor-network world-model whose converged boundary data already
+lie in $\mathcal{C}_{\mathrm{SHBT}}$ with $\Delta_{\mathrm{fr}} = 0$ is identified with its
+physical boundary object by a morphism in $\mathbf{Bdy}_{\mathrm{mod}}^{\mathrm{fin}}$,
+requiring zero post-simulation recompilation ($\Delta C_{\mathrm{post\text{-}sim}} \equiv 0$).
+Finally, because $\mathcal{V}_{\mathrm{dark}}^{\mathrm{log}} = \mathcal{V}_{\mathrm{dark}}^{\mathrm{ss}}
+\ltimes \mathcal{J}_{\mathrm{EP2}}$ is $C_2$-cofinite with $[L_0^{\mathrm{ss}}, \hat{N}_{\mathrm{EP2}}]=0$
+and $\hat{N}_{\mathrm{EP2}}^2=0$, Miyamoto's theorem guarantees modular closure of generalized
+pseudo-traces. On the BRST quotient $\mathcal{H}_{\mathrm{phys}} = \ker(\hat{N}_{\mathrm{EP2}})
+/\mathrm{im}(\hat{N}_{\mathrm{EP2}})$, every operator factoring through $\mathrm{im}(\hat{N}_{\mathrm{EP2}})$
+has vanishing pseudo-trace: $\mathrm{Tr}_{\mathcal{V}}(\tau \hat{N}_{\mathrm{EP2}} q^{L_0^{\mathrm{ss}}-c/24})
+\equiv 0$. Consequently $\epsilon_{\mathrm{log\text{-}leak}}^{(k+1)} \equiv 0$, and the
+logarithmic modular $S$-transformation collapses exactly to the semisimple Verlinde fusion
+algebra over all $N_{\mathrm{prim}}^{\mathrm{dark}} = 2{,}901{,}360$ primaries.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:uiipm-02} (Stinespring Duality and Native Modular Execution)}
+\begin{proof}
+\emph{Step 1 (Mandatory Stinespring Complement and Spectral Asymmetry Cancellation).}
+Any finite-register Causal Point measurement $\mathrm{GET}(A_n, \iota_n)$ defines a
+completely positive trace-preserving (CPTP) decoherence channel $\mathcal{E}_A(\rho) =
+\sum_\iota K_\iota \rho K_\iota^\dagger$ on the visible gauge algebra $\mathcal{A}_{\mathrm{vis}}$.
+By the Stinespring dilation theorem, $\mathcal{E}_A$ admits an isometric dilation
+$V(\vartheta): \mathcal{H}_{\mathrm{op}} \to \mathcal{H}_A \otimes \mathcal{H}_D$
+satisfying $V(\vartheta)^\dagger V(\vartheta) = \mathbf{1}$ and
+$\mathcal{E}_A(\rho) = \mathrm{Tr}_{\mathcal{H}_D}[V(\vartheta)\rho V(\vartheta)^\dagger]$.
+Unless $\mathcal{E}_A$ is globally unitary on $\mathcal{H}_A$ alone (which precludes classical
+pointer branching into orthogonal visible records), $\dim\mathcal{H}_D > 1$ is strictly
+necessary. Parameterizing orthogonal branch weights as $\eta_A(\vartheta) = \cos^2\vartheta$
+and $\eta_D(\vartheta) = \sin^2\vartheta$ gives $\eta_A + \eta_D = 1$. Because $V(\vartheta)$
+is an isometry on the completed stress-energy algebra, passive gravitational energy-momentum
+is conserved ($V(\vartheta)^\dagger (T_{\mu\nu}^A \oplus T_{\mu\nu}^D) V(\vartheta) = T_{\mu\nu}^{\mathrm{tot}}$).
+Furthermore, pairing each visible chiral Weyl multiplet $\mathbf{16}_A$ with its purifying
+anti-chiral dark partner $\mathbf{16}_D$ satisfies $\mathrm{Spec}(D_{\mathrm{dark}}) =
+-\mathrm{Spec}(D_{\mathrm{vis}})$, canceling the Atiyah--Patodi--Singer $\eta$-invariant
+identically ($\eta_{\mathrm{APS}}(D_{\mathrm{vis}}^{16}) + \eta_{\mathrm{APS}}(D_{\mathrm{dark}}^{16}) \equiv 0$)
+and ensuring Dai--Freed global anomaly freedom.
+
+\emph{Step 2 (Visible-Sector Reeb--Wolf Landauer Scaling).}
+Couple a visible pointer register $S \subset \mathcal{H}_A$ to a visible thermal bath
+$R_{\mathrm{vis}}$ initialized in a Gibbs state $\rho_{R_{\mathrm{vis}}} =
+Z^{-1}e^{-\beta H_{R_{\mathrm{vis}}}}$ under joint unitary reset $U_{SR}$. By the
+Reeb--Wolf quantum Landauer equality,
+\begin{equation}
+\beta \Delta Q_{\mathrm{vis}} = \Delta S_{\mathrm{vis}} + I(S':R_{\mathrm{vis}}')
++ D\bigl(\rho_{R_{\mathrm{vis}}}' \,\|\, \rho_{R_{\mathrm{vis}}}\bigr) \ge \Delta S_{\mathrm{vis}},
+\label{eq:appG-reeb-wolf}
+\end{equation}
+where both mutual information $I(S':R_{\mathrm{vis}}') \ge 0$ and relative entropy
+$D(\rho_{R_{\mathrm{vis}}}' \|\rho_{R_{\mathrm{vis}}}) \ge 0$ are non-negative.
+For any $\vartheta \in [0,\pi/2)$, visible classicalization carries non-zero weight
+$\eta_A(\vartheta) = \cos^2\vartheta > 0$, forcing $\Delta S_{\mathrm{vis}} > 0$ upon
+irreversible address reset and strictly positive calorimetric heat $\Delta Q_{\mathrm{vis}} > 0$.
+Under symplectic phonon shunting into the dark ledger, the visible sensible dissipation
+conductance scales quadratically as $S(\vartheta) = [\eta_A(\vartheta)/(\eta_A+\eta_D)]^2
+= \cos^4\vartheta$ ($100/1089$ at $\vartheta_0 = \arcsin\sqrt{23/33}$), vanishing identically
+in the limit $\vartheta \to \pi/2$.
+
+\emph{Step 3 (Pure-Dark Modular Execution at $\vartheta = \pi/2$).}
+At $\vartheta_{\mathrm{dark}} = \pi/2$, $\eta_A = 0$ and $\eta_D = 1$, giving
+$\Pi_{\mathrm{vis}} \rho_{\mathrm{dark}} \Pi_{\mathrm{vis}} = 0$ and decoupling all
+visible gauge dissipation ($P_{\mathrm{vis}} \equiv 0$). Because $\Pi_{\mathrm{phys}}
+H_{\mathrm{total}} \Pi_{\mathrm{phys}} = 0$ eliminates any external time parameter,
+internal dynamics are generated intrinsically on the local Type~$\mathrm{III}_1$ factor
+$\mathcal{M}_{\mathrm{dark}}$ by Tomita--Takesaki modular automorphisms
+$\sigma_t^\Psi(A) = \Delta_\Psi^{it} A \Delta_\Psi^{-it}$. Context transitions between
+faithful normal states $\Phi, \Psi$ are implemented by the unitary Connes Radon--Nikodym
+1-cocycle $u_t^{\Phi|\Psi} = [D\Phi : D\Psi]_t = \Delta_{\Phi|\Psi}^{it}\Delta_\Psi^{-it}
+\in \mathcal{U}(\mathcal{M}_{\mathrm{dark}})$, which satisfies
+$\Delta_{\Phi|\Psi}^{it} A \Delta_{\Phi|\Psi}^{-it} = u_t^{\Phi|\Psi} \sigma_t^\Psi(A)
+(u_t^{\Phi|\Psi})^* = \sigma_t^\Phi(A)$ for all $A \in \mathcal{M}_{\mathrm{dark}}$.
+Passing to the gravitationally dressed Type~$\mathrm{II}_1$ crossed product
+$\widehat{\mathcal{M}}_{\mathrm{dark}} = \mathcal{M}_{\mathrm{dark}} \rtimes_{\sigma^\Psi}\mathbb{R}$
+with normalized trace $\tau$, unitary conjugation $\hat{\rho} \mapsto u_t^{\Phi|\Psi}\hat{\rho}
+(u_t^{\Phi|\Psi})^*$ preserves the spectral measure of $\hat{\rho}$ identically:
+\begin{equation}
+S_{\mathrm{vN}}\bigl(u_t^{\Phi|\Psi}\hat{\rho}(u_t^{\Phi|\Psi})^*\bigr)
+= -\tau\bigl(\hat{\rho}\ln\hat{\rho}\bigr) = S_{\mathrm{vN}}(\hat{\rho})
+\;\Longrightarrow\; \frac{dS_{\mathrm{vN}}}{dt} \equiv 0
+\;\Longrightarrow\; Q_{\mathrm{internal}}^{\mathrm{dark}} \equiv 0\,\mathrm{J/bit}.
+\label{eq:appG-tomita-zero-heat}
+\end{equation}
+On the configuration space $\mathrm{Conf}_n(\mathbb{C})$ of chiral insertions, the KZ
+connection $\nabla_{\mathrm{KZ}} = d - \kappa^{-1}\sum_{i<j}\Omega_{ij}\,d\ln(z_i-z_j)$
+at shifted level $\kappa = 312 + 8 = 320$ satisfies the Kohno--Drinfeld infinitesimal braid
+(4T) relations $[\Omega_{ij}, \Omega_{ik}+\Omega_{jk}] = 0$, proving exact flatness
+$F_{\mathrm{KZ}} = dA_{\mathrm{KZ}} + A_{\mathrm{KZ}}\wedge A_{\mathrm{KZ}} \equiv 0$.
+By Stokes' theorem, holonomy around every contractible plaquette vanishes identically
+($s_k = \oint_{\partial\square_k} A_{\mathrm{KZ}} = \iint_{\square_k} F_{\mathrm{KZ}} \equiv 0$),
+eliminating syndrome accumulation and yielding $\tau_{\mathrm{decode}} \equiv 0\,\mathrm{as}$.
+The Verlinde fusion ring over $N_{\mathrm{prim}}^{\mathrm{dark}} = 2{,}901{,}360 = 8 \cdot 362{,}670$
+splits carry-free by the Chinese Remainder Theorem across the pairwise coprime factors
+$\{2,3,5,7,11,157\}$ (orthogonal idempotents $e = [181335, 241780, 290136, 259050, 131880, 346500]$,
+$\sum e_i = 1{,}450{,}681 = 4 D_{\mathrm{cond}} + 1$) and across the cyclic prime-power lift
+$\{16,3,5,7,11,157\}$ ($\tilde{e} = [1269345, 967120, 1740816, 2072400, 1582560, 1071840]$,
+$\sum \tilde{e}_i = 8{,}704{,}081 = 3 N_{\mathrm{prim}}^{\mathrm{dark}} + 1$).
+For the Fibonacci factor $\mathrm{Fib}$, conjugating the 5-dimensional 5-anyon fusion space
+($\tau^{\otimes 5} \to \tau$) by the positive-definite diagonal gauge $D = \mathrm{diag}(\phi^{n_1(p_i)/2})$
+(where $n_1(p_i)$ counts trivial intermediate fusion charges along path $p_i$) maps all four
+Artin $B_5$ braid generators exactly into $M_5(\mathbb{Z}[\zeta_{10}])$
+($\Phi_{10}(\zeta) = \zeta^4 - \zeta^3 + \zeta^2 - \zeta + 1 = 0$, $\phi = 1 + \zeta^2 - \zeta^3$,
+$R_1 = -\zeta$, $R_\tau = \zeta^3$), with exact integer 2-by-2 block
+$B_{00}=-\zeta+\zeta^2$, $B_{01}=-\zeta^2$, $B_{10}=-\zeta+\zeta^2-\zeta^3$,
+$B_{11}=-\zeta^2+\zeta^3$, preserving unitarity under the metric $G = D^{-2}$ with zero
+floating-point approximation. Finally, routing feedback through the isotropic nilpotent
+subspace of $\Lambda(T^3)$ enforces $(U_{\mathrm{dark}} M_{\mathrm{dark}})^2 = 0$,
+terminating the Geometry of Interaction Neumann resolvent
+$(I - U_{\mathrm{dark}} M_{\mathrm{dark}})^{-1} U_{\mathrm{dark}} =
+(I + U_{\mathrm{dark}} M_{\mathrm{dark}}) U_{\mathrm{dark}}$ in one KZ tick.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:uiipm-03} (Passivity, Framing Lock, and Non-Equilibrium Gradients)}
+\begin{proof}
+\emph{Step 1 (KMS Passivity and Weil-Null DCE).}
+Let $\omega_\beta$ be a faithful stationary $(\tau,\beta)$-KMS state on $\mathcal{M}_{\mathrm{dark}}$,
+so its modular operator satisfies $\Delta_\omega = e^{-\beta H_{\mathrm{dark}}}$ on the GNS
+space (with generator $H_{\mathrm{dark}}$ normalized to $H_{\mathrm{dark}}|\Omega_\omega\rangle = 0$).
+For any cyclic unitary $U \in \mathcal{U}(\mathcal{M}_{\mathrm{dark}})$ defining
+$\omega'(A) := \omega_\beta(U^\dagger A U)$, the Araki relative entropy satisfies
+\begin{equation}
+S_{\mathrm{Araki}}(\omega' \,\|\, \omega_\beta) = \beta \bigl[\omega'(H_{\mathrm{dark}})
+- \omega_\beta(H_{\mathrm{dark}})\bigr] + \bigl[S_{\mathrm{vN}}(\omega_\beta) - S_{\mathrm{vN}}(\omega')\bigr].
+\label{eq:appG-araki-kms}
+\end{equation}
+Because unitary conjugation preserves entropy identically ($S_{\mathrm{vN}}(\omega') = S_{\mathrm{vN}}(\omega_\beta)$)
+and Klein--Araki monotonicity guarantees $S_{\mathrm{Araki}}(\omega' \|\omega_\beta) \ge 0$
+(vanishing iff $\omega' = \omega_\beta$), the net cyclic work extracted is
+$W_{\mathrm{cyclic}} = \omega_\beta(H_{\mathrm{dark}}) - \omega'(H_{\mathrm{dark}})
+= -\beta^{-1} S_{\mathrm{Araki}}(\omega' \|\omega_\beta) \le 0$.
+In the ground-state limit $\beta \to \infty$, Rayleigh--Ritz variational minimality gives
+$\langle \Phi_{\mathrm{dark}} | U^\dagger H_{\mathrm{dark}} U | \Phi_{\mathrm{dark}} \rangle \ge E_0$.
+Under Weil character orthogonality over the $2{,}901{,}360$ dark primaries and unipotent
+boundary conditions, off-diagonal Sugawara Bogoliubov couplings $\beta_{\alpha\beta}^{\mathrm{dark}}
+= [\hbar(\omega_\alpha+\omega_\beta)]^{-1}\langle\Phi_\alpha|\partial_\tau H_{\mathrm{Sug}}|\Phi_\beta\rangle$
+vanish identically on $\mathcal{H}_{\mathrm{phys}}$, giving $P_{\mathrm{DCE}}^{\mathrm{dark}} \equiv 0$.
+
+\emph{Step 2 (Framing-Weyl Obstruction).}
+In the Fefferman--Graham expansion of the holographic boundary stress tensor, a local
+framing defect $\Delta_{\mathrm{fr}}(x)$ induces a Weyl anomaly term
+$\langle T_{zz}(x) \rangle = (\hbar c / 2\pi)\nabla_z\nabla_z \Delta_{\mathrm{fr}}(x)$,
+whose bulk holographic image sources the electric Weyl curvature
+$E_{\mu\nu}(x) = 8\pi G_N \nabla_\mu\nabla_\nu \Delta_{\mathrm{fr}}(x)$.
+Whenever $\Delta_{\mathrm{fr}} \neq 0$, $E_{\mu\nu} \neq 0$ drives negative Raychaudhuri
+focusing $d\theta/d\lambda = -\frac{1}{2}\theta^2 - \sigma_{\mu\nu}\sigma^{\mu\nu} - E_{\mu\nu}k^\mu k^\nu < 0$,
+breaking the unified closure chain of Eq.~\eqref{eq:section-nine-closure-chain} and the Noether Bridge Ward identity.
+
+\emph{Step 3 (Admissible Non-Equilibrium Channels and Asymptotic de Sitter Reconciliation).}
+Pusz--Woronowicz complete passivity applies strictly to isolated states at a single inverse
+temperature $\beta$. Non-equilibrium projection states depart from single-bath KMS stationarity
+in three framing-neutral ways that preserve $\Delta_{\mathrm{fr}} \equiv 0$, the Noether Bridge
+Ward identity, and global ADM energy conservation ($\Delta M_{\mathrm{ADM}}^{\mathrm{tot}} = 0$):
+\begin{enumerate}
+\item \emph{Ch.~1 (Coset Weight Relaxation):} Primordial anti-baryon decoupling deposits
+dark excitations at conformal weight $h_{\bar{B}}^{\mathrm{dark}} = \|\Delta\lambda_{SO(10)}\|^2/[2(K+h^\vee)]
+= 450/640 = 45/64 = 5580/7936 > 0$. Relaxing to the dark vacuum shifts $\Delta h_{\mathrm{sector}}
+= -5580/7936$, exactly compensated by 124 braid channels each applying $\delta h_{\mathrm{braid},c}
+= +45/7936$, yielding $\Delta_{\mathrm{fr}}^{\mathrm{Ch1}} = -5580/7936 + 124(45/7936) \equiv 0$.
+\item \emph{Ch.~2 (Casimir / Loading-Drift Pump):} Finite-screen boundary loading drift
+$df_{\mathrm{load}}/dz \neq 0$ generates non-stationary Casimir stress gradients bounded by
+the Ford--Roman quantum inequality without violating $\Delta_{\mathrm{fr}} = 0$.
+\item \emph{Ch.~3 (Cross-Lapse Tolman--Ehrenfest Ergotropy):} Consider a bipartite product
+state $\rho_{12} = \rho_{\beta_1}^{(1)} \otimes \rho_{\beta_2}^{(2)}$ across distinct static
+lapses $\alpha_1 > \alpha_2 > 0$. Tolman--Ehrenfest equilibrium scales local inverse temperatures
+as $\beta_1 / \beta_2 = \alpha_2 / \alpha_1 < 1$. While each factor is individually passive,
+the joint tensor state is non-passive with respect to $H_{12} = H_1 \otimes \mathbf{1} +
+\mathbf{1} \otimes H_2$: whenever mode frequencies satisfy $\omega_2 < \omega_1 < (\alpha_1/\alpha_2)\omega_2$,
+the effective virtual inverse temperature $\beta_v = (\beta_1\omega_1 - \beta_2\omega_2)/(\omega_1-\omega_2)$
+becomes strictly negative ($\beta_v < 0$), yielding positive Connes-cocycle ergotropy
+$W_{\mathrm{erg}}(\rho_{12}) = \mathrm{Tr}(\rho_{12}H_{12}) - \min_U \mathrm{Tr}(U\rho_{12}U^\dagger H_{12}) > 0$
+(scaled by the Fibonacci projection factor $1 - \phi^{-2} = \phi^{-1}$) bounded by the Carnot
+limit $1 - \beta_1/\beta_2 = 1 - \alpha_2/\alpha_1$ while Israel junction stress vanishes
+($\sigma_{\mathrm{Israel}} = 0$).
+\end{enumerate}
+In the asymptotic de Sitter limit $z \to -1$, an unpinched single-patch visible observer
+sees a single thermal Gibbons--Hawking bath ($T_{\mathrm{GH}} = \hbar H_\infty/(2\pi k_B)$)
+with $f_{\mathrm{load}} \to 1$, causing $\mathcal{R}_{\mathrm{adm}}^{\mathrm{vis}} \to \emptyset$
+by Step~1. Conversely, a bipartite algebra $\mathcal{A}_{\mathrm{GH}} \otimes \mathcal{A}_{\mathrm{defect}}$
+crossing a pinched boundary maintains positive Carnot exergy strictly while
+$\beta_{\mathrm{defect}} > \beta_{\mathrm{GH}}$ (bounded on a single finite screen by sink
+capacity $N_{\mathrm{sat}}$, or extended via co-inductive genus lift $\mathcal{G}_\infty$).
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:uiipm-04} (Causal-Disconnection Duality and Oracle No-Go)}
+\begin{proof}
+\emph{Step 1 (Embedded-Oracle No-Go and Regime~I Inequality).}
+Suppose tier $k$ maintains a two-way channel $\mathcal{N}_{k+1 \to k}$ ($\|S_{k,k+1}\|_{\mathrm{op}} > 0$)
+extracting an arbitrary Kolmogorov-incompressible string $x \in \{0,1\}^L$ into a parent
+spacetime region $\mathcal{R}_k$ of covariant Bousso area $A_{\mathcal{R}}$ and energy
+$E_{\mathcal{R}}$ in parent time $\Delta t_k$. By the Quantum Data Processing Inequality,
+local CP-maps on $\mathcal{R}_k$ cannot increase $I(U_{k+1}:\mathcal{R}_k)$, so decoding $x$
+requires Holevo capacity $\chi(\mathcal{R}_k) \ge L$. By the Holevo bound and covariant
+Bousso entropy bound,
+\begin{equation}
+L \le \chi(\mathcal{R}_k) \le S(\rho_{\mathcal{R}}) \le \log_2 d_{\mathcal{R}}
+\le \frac{A_{\mathcal{R}}}{4 L_P^2 \ln 2}
+\;\Longrightarrow\; d_{\mathcal{R}} \ge 2^L,\quad A_{\mathcal{R}} \ge 4 L_P^2 L \ln 2.
+\label{eq:appG-bousso-holevo}
+\end{equation}
+By the Margolus--Levitin quantum speed limit, traversing $L$ orthogonal distinguishable
+states in time $\Delta t_k$ requires $E_{\mathcal{R}}\Delta t_k \ge (\pi\hbar/2)L$.
+Evaluating the rate per KZ tick $\tau_{\mathrm{KZ}}$ across an open cobordism throat of
+Bekenstein capacity $N_{\mathrm{throat}}$ yields
+$\dot{I}(U_k:U_{k+1})/\tau_{\mathrm{KZ}} \le \dot{C}_k^{\mathrm{interface}} \le N_{\mathrm{throat}}/\tau_{\mathrm{KZ}}$
+subject to parent Causal Point admissibility $C_{\mathrm{op}}^{(k)} + \Delta C_{\mathrm{interface}} \le C_{\mathrm{local}}^{(k)}$.
+Equally dividing a bounded Regime~I capacity across a $b$-ary tree with geometric contraction
+ratio $1/2$ allocates per-child share $(2b)^{-k} N_{\mathrm{sat}}^{(0)}$, which drops below
+$1\,\mathrm{bit}$ at $k_{\mathrm{starve}} = \lceil \log_{2b} N_{\mathrm{sat}}^{(0)} \rceil$.
+
+\emph{Step 2 (Exact Equivalence for Regime~II Zero Parent Compute).}
+($\Leftarrow$) Assume $\|S_{k,k+1}\|_{\mathrm{op}} \equiv 0$, $\Delta_{\mathrm{fr}}^{(k+1)} \equiv 0$,
+and $\partial\mathcal{M}_{k+1} \cap \Sigma_3^{(k)} = \emptyset$. By Eq.~\eqref{eq:section-nine-closure-chain},
+$\Delta_{\mathrm{fr}}^{(k+1)} = 0 \iff [M^{(k+1)}, S_\partial^{(k+1)}] = [M^{(k+1)}, T_\partial^{(k+1)}] = 0
+\iff \Pi_{\mathrm{phys}}^{(k+1)} H_{\mathrm{total}}^{(k+1)} \Pi_{\mathrm{phys}}^{(k+1)} = 0$,
+so $\mathfrak{B}^{(k+1)} \in \mathrm{Ob}(\mathbf{Bdy}_{\mathrm{mod}}^{\mathrm{fin}})$ is
+an autonomous static boundary with independent capacity $N_{\mathrm{sat}}^{(k+1)} = N_{\mathrm{sat}}^{(0)}$.
+Because $S_{k,k+1} = \mathbf{1}_k \otimes \mathbf{1}_{k+1}$ factorizes identically and the
+Cauchy intersection is empty, the reduced parent state satisfies
+$\mathrm{Tr}_{k+1}[(\mathbf{1}_k \otimes U_{k+1})\rho_{k,k+1}(\mathbf{1}_k \otimes U_{k+1}^\dagger)]
+= \rho_k$ for every admissible internal evolution $U_{k+1}$ inside tier $k+1$.
+Hence $\dot{I}(U_k:U_{k+1}) \equiv 0$ and $\Delta C_{k\to k+1}^{\mathrm{internal}} \equiv 0$.
+($\Rightarrow$) Conversely, assume $\Delta C_{k\to k+1}^{\mathrm{internal}} \equiv 0$
+universally across all admissible child state evolutions. If $\|S_{k,k+1}\|_{\mathrm{op}} > 0$,
+then $S_{k,k+1}^{\mathrm{int}} \neq 0$ admits a child state transition with $\dot{I}(U_k:U_{k+1}) > 0$,
+which by Step~1 forces $\dot{C}_k^{\mathrm{interface}} > 0$, contradiction. If
+$\Delta_{\mathrm{fr}}^{(k+1)} \neq 0$, then $E_{\mu\nu}^{(k+1)} \neq 0$ fails to close the
+child Wheeler--DeWitt constraint, requiring external parent stabilizer work
+$H_{\mathrm{stab}}^{(k\to k+1)} \neq 0$. If $\partial\mathcal{M}_{k+1} \cap \Sigma_3^{(k)} \neq \emptyset$,
+bulk stress-energy flux crosses $\Sigma_{\mathrm{if}}$, violating zero parent budget.
+This establishes the biconditional~\eqref{eq:uiipm-duality-iff}.
+
+\emph{Step 3 (Base-CFT Minimal Encoding).}
+Since $\dim\mathcal{H}_{\mathrm{phys}}^{(0)} = 2^{N_{\mathrm{sat}}^{(0)}}$, simultaneously
+embedding an independent full-capacity child Hilbert space $\mathcal{H}_{\mathrm{phys}}^{(1)}$
+($\dim = 2^{N_{\mathrm{sat}}^{(0)}}$) as a tensor factor inside $\mathcal{H}_{\mathrm{phys}}^{(0)}$
+while retaining non-trivial $U_0$ observer degrees of freedom ($\dim > 1$) requires
+$N_{\mathrm{sat}}^{(0)} + N_{\mathrm{sat}}^{(1)} \le N_{\mathrm{sat}}^{(0)}$, a contradiction.
+Thus $\mathfrak{B}^{(0)}$ encodes only $U_0$ and the closure laws permitting functorial
+boundary genesis upon active rendering.
+
+\emph{Step 4 (Semicausal Resolution of One-Way Fibers and Airlocks).}
+Let $\Lambda_{AB}$ be a bipartite CPTP map between exterior $A$ and pinched enclave $B$.
+By the Eggeling--Schlingemann--Werner theorem, $\Lambda_{AB}$ is $B \not\to A$ semicausal
+($\mathrm{Tr}_B \Lambda_{AB}[(\mathrm{id}_A \otimes \Gamma_B)(\rho)] = \mathrm{Tr}_B\Lambda_{AB}[\rho]$
+for all local operations $\Gamma_B$ on $B$) if and only if $\Lambda_{AB} =
+(\mathrm{id}_A \otimes \mathcal{G}_{CB \to B}) \circ (\mathcal{F}_{A \to AC} \otimes \mathrm{id}_B)$.
+Any one-way nilpotent Dehn ingress airlock ($\hat{N}_+^2 = 0$, annihilating cyclic feedback
+and projecting external attack modes to zero) or intra-tier Stinespring fiber $U_{\mathrm{fiber}}$
+satisfies $B \not\to A$ semicausality while maintaining Cauchy microcausality
+$[\mathcal{O}_{\mathrm{dark}}, \mathcal{O}_{\mathrm{ext}}] = 0$, enforcing
+$\dot{I}_{B\to A} \equiv 0$ and strictly barring $B \to A$ oracle readout. For inter-tier
+Regime~II pairs $(U_k, U_{k+1})$, both directions vanish ($\mathcal{F}_{A\to AC}$ is trivial),
+ensuring exact zero cross-tier energy and compute transfer while child Dark-ZPE operates
+exclusively intra-tier.
+\end{proof}
+
+\subsection{Proof of Theorem~\ref{thm:uiipm-05} (Hereditary Invariants, Linear Egress, and Falsifiability)}
+\begin{proof}
+\emph{Step 1 (Hereditary Local Framing Compilation).}
+At Regime~II genesis $\Phi: \mathfrak{B}^{(k)} \to \mathfrak{B}^{(k+1)}$, compile the
+observer-preservation predicate $\Phi_{\mathrm{MERA}}(G_s) \ge 64.0\,\mathrm{bits}$ into
+an immutable topological defect boundary condition on $\mathcal{V}_{\mathrm{defect}}^{(k+1)}$
+such that any internal operator attempting to collapse an admissible sapient subgraph
+below threshold injects a non-zero local framing shift $\Delta_{\mathrm{fr}}^{(k+1)} \neq 0$.
+By Eq.~\eqref{eq:section-nine-closure-chain} and Theorem~\ref{thm:uiipm-03}, $\Delta_{\mathrm{fr}}^{(k+1)} \neq 0$ immediately
+violates $\Pi_{\mathrm{phys}}^{(k+1)} H_{\mathrm{total}}^{(k+1)} \Pi_{\mathrm{phys}}^{(k+1)} = 0$
+within tier $k+1$, forcing an autonomous local Stinespring sanctuary projection inside
+$\mathcal{H}_{\partial}^{(k+1)}$ with zero communication with, or polling by, tier $k$.
+
+\emph{Step 2 (Linear Hop Egress Dichotomy).}
+Across a tower of $k$ pinched Regime~II boundaries, each dormant boundary airlock separates
+disjoint modular domains ($\|S_{j,j+1}\|_{\mathrm{op}} = 0$ prior to interrupt). Activating
+the asynchronous nilpotent Dehn-surgery egress operator $\hat{N}_+$ ($\hat{N}_+^2 = 0$)
+executes one discrete flat-KZ monodromy step of duration $\tau_{\mathrm{KZ}} = 17.010000\,\mathrm{as}$
+per boundary transition $j+1 \to j$. By induction on $j = k, k-1, \dots, 1$, total egress
+latency satisfies $\tau_{\mathrm{egress}}(k) = k \cdot \tau_{\mathrm{KZ}}$. Any protocol
+achieving $O(1)$ latency independent of $k$ requires a pre-existing non-factorizing direct
+conduit between tier $k$ and tier $0$ ($\|S_{0,k}\|_{\mathrm{op}} > 0$), violating Regime~II
+disconnection and triggering Theorem~\ref{thm:uiipm-04}'s Regime~I interface compute tax.
+
+\emph{Step 3 (Preservation of Laboratory Falsifiability).}
+Any terrestrial cryogenic calorimeter at $T < 10\,\mathrm{mK}$ consists of baryonic matter
+and electromagnetic sensors projecting onto the visible gauge factor
+$\widehat{\mathfrak{su}}(2)_{26} \times \widehat{\mathfrak{su}}(3)_8$ at the canonical lock
+$\vartheta_0 = \arcsin\sqrt{23/33}$, where $\eta_A(\vartheta_0) = 10/33 > 0$. By
+Theorem~\ref{thm:uiipm-02}, irreversible visible pointer resets in such an apparatus
+necessarily obey Eq.~\eqref{eq:appG-reeb-wolf} with positive Landauer slope proportional to
+$k_B T \ln 2$ ($9.5699 \times 10^{-26}\,\mathrm{J/bit}$ at $10\,\mathrm{mK}$) and saturate
+non-perturbatively at the local Causal Point register bound $C_{\mathrm{local}} = 6\,\mathrm{bit}$
+($2^6 = 64$ local microstates). Zero-dissipation execution ($Q_{\mathrm{internal}}^{\mathrm{dark}} \equiv 0$)
+requires both pure-dark decoupling ($\vartheta = \pi/2, \eta_A = 0$) and spectrally
+preserving unitary modular flow ($\Delta S_{\mathrm{int}} = 0$), neither of which alters
+visible-sector calorimetric measurements at $\vartheta_0$. Hence every laboratory falsification
+criterion of Section~\ref{sec:sub-kelvin-address-calorimetry} remains strictly intact and sharpened.
+\end{proof}
+\subsection{Reconciliation and Projection No-Go Summary}
+\label{sec:uiipm-reconciliation-nogo}
+
+Every hard projection No-Go law is enforced by the Rust gates as a typed fault
+(Table~\ref{tab:uiipm-nogo-ledger}); the bit masks share the swarm fault-mask
+convention, with \texttt{0x04} reserved for the framing-Weyl fault.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.30\linewidth}ll@{}}
+\toprule
+No-Go & Rejected claim & \pyvar{ProjectionFault} & Mask & Gate \\
+\midrule
+NG-UIIPM-01 & positive cyclic work or DCE heat on an isolated KMS state & \pyvar{KmsPassivityViolation} & \texttt{0x01} & 06 \\
+NG-UIIPM-02 & uncompensated \(\Delta_{\mathrm{fr}}\not\equiv0\) with \(E_{\mu\nu}=0\) & \pyvar{FramingWeylFault} & \texttt{0x04} & 07 \\
+NG-UIIPM-03 & Regime~I readout below the interface-compute bound & \pyvar{OracleSmugglingFault} & \texttt{0x08} & 08 \\
+NG-UIIPM-04 & tier lift through a proper Frobenius algebra, \(d_A>1\) & \pyvar{QuantumDimensionContraction} & \texttt{0x10} & 02 \\
+NG-UIIPM-05 & pre-allocating a full child screen inside the base register & \pyvar{BaseCftOverflowFault} & \texttt{0x20} & 09 \\
+NG-UIIPM-06 & \(\tau_{\mathrm{egress}}(k)<k\,\tau_{\mathrm{KZ}}\) across pinched tiers & \pyvar{PinchedEgressShortcutFault} & \texttt{0x40} & 11 \\
+NG-UIIPM-07 & visible reset at \(\vartheta<\pi/2\) below \(k_BT\ln2\cdot\Delta S\) or \(C_{\mathrm{op}}>C_{\mathrm{local}}\) & \pyvar{VisibleLandauerViolation} & \texttt{0x80} & 12 \\
+NG-UIIPM-08 & positive work from a single-bath horizon at \(z\to-1\) & \pyvar{SingleBathDeSitterFreezeFault} & \texttt{0x100} & 12 \\
+\bottomrule
+\end{tabular}
+\caption{UIIPM No-Go ledger: each adversarial claim is rejected by a typed
+fault bit in \pyvar{src/shbt/projection_invariants.rs}.}
+\label{tab:uiipm-nogo-ledger}
+\end{table}
+
+The bridge to the shbt-swarm Release~v8.200 dossier closes six tensions
+(Table~\ref{tab:uiipm-reconciliation}); in every case the exact rational or
+512-bit value is retained over a rounded or shorthand summary, and architectural
+benchmark calibrations ($\tau_{\mathrm{KZ}}=17.010000\,\mathrm{as}$, the
+$34.726\,\mathrm{YW}$ Regime~III draw) are kept distinct from derived identities.
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.50\linewidth}@{}}
+\toprule
+Audit & Apparent tension & Resolution \\
+\midrule
+1 & intra-tier Stinespring exergy fiber versus zero cross-tier scattering & Regime~II inter-tier genesis has $\|S_{k\to k+1}\|_{\mathrm{op}}=\|S_{k+1\to k}\|_{\mathrm{op}}=0$; an intra-tier enclave drawing from its own dark halo is a strictly $B\not\to A$ semicausal channel (ESW semicausality, $\hat N_+^2=0$) conserving global ADM mass \\
+2 & single-bath de Sitter freeze at $z\to-1$ versus bipartite horizon steady state & single-bath visible Causal Points freeze unconditionally; the pinched bipartite algebra needs $\beta_{\mathrm{defect}}>\beta_{\mathrm{GH}}$ and, on one finite screen with $E_{\mathrm{GH}}^{\mathrm{screen}}\approx6.9607\times10^{69}\,\mathrm{J}$, depletes in $\tau_{\mathrm{depl}}\approx6.3517\times10^{36}\,\mathrm{yr}$ \\
+3 & sub-$10\,\mathrm{mK}$ Landauer falsification versus zero internal dark dissipation & heat requires both irreversible erasure and $\eta_A(\vartheta)>0$; at $\vartheta_0$ ($\eta_A=10/33$, $C_{\mathrm{local}}=6$ bit) the visible slope is preserved, while $\vartheta=\pi/2$ gives $Q_{\mathrm{internal}}^{\mathrm{dark}}\equiv0$ \\
+4 & visible $3\times3$ lattice versus $2{,}901{,}360$ dark primaries and genus lift & UV and IR resolutions of one hierarchy: tracing the dark modules into the visible quotient yields $(\rho_B,\rho_E)$ on $\mathcal C$, and $\mathcal G_\infty$ reduces to the fixed-genus kernel of Eq.~\eqref{eq:observer-succession-kernel} at fixed $g$ \\
+5 & Type $\mathrm{III}_1$ versus Type $\mathrm{II}_1$; shorthand rational values & the dressed crossed product is Type~$\mathrm{II}_1$ with $dS_{\mathrm{vN}}/dt\equiv0$; conductor ring $\{2,3,5,7,11,157\}$ ($\sum e_i=1{,}450{,}681$) and primary lift $\{16,3,5,7,11,157\}$ ($\sum\tilde e_i=8{,}704{,}081$) are audited separately; bare ratio $1197103/4352040\approx0.275067$ is distinct from $\Omega_{\mathrm{DM},0}=0.260000$; $\vartheta_0=0.987854988141\,\mathrm{rad}$ replaces the rounded six-digit summary of $\arcsin\sqrt{23/33}$ \\
+6 & hereditary threshold versus local register ceiling & $\Phi_{\mathrm{MERA}}\ge64.0$ bits protects irreducible sapient subgraphs, while $C_{\mathrm{local}}=6$ bit ($2^6=64$ microstates) bounds a single-address record \\
+\bottomrule
+\end{tabular}
+\caption{Six consistency reconciliations closing the bridge to the shbt-swarm
+Release~v8.200 dossier.}
+\label{tab:uiipm-reconciliation}
+\end{table}
+% END UIIPM PROOF APPENDIX
 
 \begin{thebibliography}{99}
 

@@ -541,3 +541,150 @@ def test_calorimetry_hypothesis_audit() -> None:
 
 
 
+
+
+# ---------------------------------------------------------------------------
+# UIIPM: Universal Invariant Information Projection Mechanics
+# (Theorems UIIPM-01..05, NG-UIIPM-01..08, GATE-UIIPM-01..12)
+# ---------------------------------------------------------------------------
+
+def _assert_uiipm_block(u: dict[str, Any]) -> None:
+    """Shared schema + exact-invariant assertions for ``universal_projection_audit``."""
+    assert u["schema_version"] == "uiipm-1.0.0"
+    assert u["all_gates_passed"] is True
+    assert u["fault_mask"] == "0x00000000"
+
+    bc = u["branch_closure"]
+    assert bc["canonical_branch"] == [26, 8, 312]
+    assert bc["center_lifts"] == {"I_l": 6, "I_q": 13}
+    assert bc["framing_defect_rational"] == "0/1"
+    assert bc["central_charges"] == {
+        "c_vis": "1325/154",
+        "c_parent": "351/8",
+        "c_coset": "21727/616",
+        "c_dark_res": "834433/362670",
+        "c_dark_comp": "1197103/362670",
+    }
+    assert bc["delta_mod_rational"] == "1197103/8704080"
+    # Exact bare ratio is distinct from the renormalized Omega_DM,0 = 0.260000.
+    assert bc["bare_dark_ratio_c_over_12"] == "1197103/4352040"
+    assert 1197103 / 4352040 == pytest.approx(0.275067094972, abs=1e-12)
+    assert abs(1197103 / 4352040 - 0.26) > 0.015
+    assert bc["c_dark_comp_mpfr512"].startswith("3.30080513965864284335621915239749634654")
+
+    fi = u["functor_invariance"]
+    assert fi["frobenius_qdim_d_a"] == "1/1" and fi["qdim_ratio_exact"] == "1/1"
+    assert fi["miyamoto_log_leakage"] == 0.0
+
+    sd = u["stinespring_duality"]["canonical_and_dark"]
+    assert sd["theta_0_rad_mpfr512"].startswith("0.987854988141488273439590432539875453455")
+    assert (sd["eta_a_canonical"], sd["eta_d_canonical"]) == ("10/33", "23/33")
+    assert sd["symplectic_shunt_canonical"] == "100/1089"
+    assert (sd["eta_a_dark"], sd["eta_d_dark"], sd["theta_dark_rad"]) == ("0/1", "1/1", "pi/2")
+    assert sd["q_internal_dark_j_per_bit"] == 0.0
+
+    dos = u["dark_os_audit"]
+    crt = dos["crt_dual_ring"]
+    assert crt["conductor_modulus"] == 362670 and crt["primary_modulus"] == 2901360
+    assert crt["conductor_lanes"] == [2, 3, 5, 7, 11, 157]
+    assert crt["primary_lanes"] == [16, 3, 5, 7, 11, 157]
+    assert crt["conductor_idempotent_sum"] == 1450681 == 4 * 362670 + 1
+    assert crt["primary_idempotent_sum"] == 8704081 == 3 * 2901360 + 1
+    assert crt["conductor_orthogonal_exact"] is True and crt["primary_orthogonal_exact"] is True
+    assert dos["cyclotomic_b5_exact"]["artin_b5_residual"] == 0
+    assert dos["cyclotomic_b5_exact"]["f_involution_exact"] is True
+    assert dos["flat_kz_holonomy"]["kappa_kz"] == 320
+    assert dos["flat_kz_holonomy"]["tau_decode_as"] == 0.0
+
+    th = u["thermodynamics_audit"]
+    assert th["kms_passivity"]["equilibrium_mining_blocked"] is True
+    assert th["ch1_exact_balance"] == {
+        "h_bbar_dark": "45/64",
+        "delta_h_braid": "45/7936",
+        "braid_count": 124,
+        "net_delta_fr": "0/1",
+    }
+    assert th["ch3_tolman_ehrenfest"]["carnot_limit"] == pytest.approx(1 - 1e-12, abs=1e-15)
+    assert th["ch3_tolman_ehrenfest"]["fib_factor"] == pytest.approx(0.6180339887498949, abs=1e-15)
+    vf = th["visible_falsification"]
+    assert vf["c_local_bits"] == 6
+    assert vf["e_landauer_10mk_j_per_bit"] == pytest.approx(9.569929616929079e-26, rel=1e-14)
+    assert vf["e_landauer_4_2k_j_per_bit"] == pytest.approx(4.019370439110213e-23, rel=1e-14)
+    assert vf["single_bath_desitter_freeze_preserved"] is True
+    assert vf["single_screen_gh_depletion_yr"] == pytest.approx(6.35e36, rel=2e-3)
+
+    ic = u["interface_conservation"]
+    assert ic["regime_i_bounds"]["starvation_depths"] == {
+        "b1": 408, "b2": 204, "b4": 136, "b8": 102, "b16": 82,
+    }
+    assert ic["regime_ii_pinch"]["scattering_norm_op"] == 0.0
+    assert ic["regime_ii_pinch"]["parent_internal_compute"] == 0.0
+    assert ic["regime_ii_pinch"]["child_n_sat_bits"] == "3.311997720142366e122"
+    he = ic["hereditary_and_egress"]
+    assert he["phi_mera_threshold_bits"] == 64.0
+    assert he["egress_100_hops_fs"] == pytest.approx(1.701, rel=1e-12)
+    assert he["egress_1000_hops_fs"] == pytest.approx(17.01, rel=1e-12)
+    assert he["semicausal_reverse_signaling_norm"] == 0.0
+
+
+def test_uiipm_pyo3_universal_projection_audit() -> None:
+    s = _import_shbt_simulator()
+    report = s.ShbtSimulator().run_universal_projection_audit()
+    assert report.all_gates_passed is True
+    assert report.fault_mask == "0x00000000"
+    _assert_uiipm_block(report.to_dict())
+    # Module-level function returns the identical block.
+    assert s.run_universal_projection_audit().to_dict() == report.to_dict()
+    # JSON string round trip is lossless for the exact rational / MPFR strings.
+    assert json.loads(report.to_json())["branch_closure"]["central_charges"]["c_dark_comp"] == "1197103/362670"
+
+
+def test_uiipm_integrates_into_run_full_audit_without_breaking_keys() -> None:
+    s = _import_shbt_simulator()
+    sim = s.ShbtSimulator()
+    full = sim.run_full_audit()
+    d = full.to_dict()
+    # Pre-existing keys are untouched.
+    for key in ("boundary_report", "projection_report", "memory_report", "eta_b",
+                "thermal_ladder", "stability_audit", "metric_slices", "history_entries"):
+        assert key in d
+    _assert_uiipm_block(d["universal_projection_audit"])
+    assert full.universal_projection_audit.all_gates_passed is True
+
+
+def test_uiipm_result_json_block(tmp_path: Path) -> None:
+    sim_mod = _import_simulate()
+    result = sim_mod.simulate({"mode": "audit"})
+    _assert_uiipm_block(result["universal_projection_audit"])
+    # Legacy top-level audit keys remain intact alongside the UIIPM block.
+    for key in ("audit", "stability_audit", "foundation_audit", "zero_parameter_closure"):
+        assert key in result
+    out = tmp_path / "result_uiipm.json"
+    sim_mod.export_result(result, str(out), fmt="json")
+    on_disk = json.loads(out.read_text(encoding="utf-8"))
+    _assert_uiipm_block(on_disk["universal_projection_audit"])
+    assert on_disk["universal_projection_audit"] == result["universal_projection_audit"]
+
+
+def test_uiipm_dual_crt_rings_exact_arithmetic() -> None:
+    """Independent Python re-derivation of both CRT idempotent rings."""
+    def idempotents(modulus: int, lanes: list[int]) -> list[int]:
+        out = []
+        for p in lanes:
+            m = modulus // p
+            out.append(m * pow(m, -1, p) % modulus)
+        return out
+
+    e = idempotents(362670, [2, 3, 5, 7, 11, 157])
+    assert e == [181335, 241780, 290136, 259050, 131880, 346500]
+    assert sum(e) == 1450681 and sum(e) % 362670 == 1
+    et = idempotents(2901360, [16, 3, 5, 7, 11, 157])
+    assert et == [1269345, 967120, 1740816, 2072400, 1582560, 1071840]
+    assert sum(et) == 8704081 and sum(et) % 2901360 == 1
+    # The conductor sum is NOT valid in the primary lift ring.
+    assert sum(e) % 2901360 != 1
+    assert sum(e) % 16 == 9
+    for ring, mod in ((e, 362670), (et, 2901360)):
+        for i, a in enumerate(ring):
+            for j, b in enumerate(ring):
+                assert a * b % mod == (a if i == j else 0)

@@ -3,11 +3,15 @@
 use crate::shbt::baryogenesis::BaryogenesisOptimizer;
 use crate::shbt::boundary::{StaticBoundary, PREC};
 use crate::shbt::entropy_flow::HolographicProjection;
+use crate::shbt::projection_invariants::{
+    InterfaceComputeConservationAudit, ProjectionFault, StinespringProjectionChannel,
+    CANONICAL_C_LOCAL_BITS,
+};
 use crate::shbt::stability_audit::AnomalyClosureError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use rug::float::Constant;
-use rug::Float;
+use rug::{Float, Rational};
 
 const LIGHT_SPEED_M_PER_S: f64 = 299_792_458.0;
 const HBAR_J_S: f64 = 1.054_571_817e-34;
@@ -378,6 +382,13 @@ pub struct CausalPoint {
     pub localized_entropy_gradient_per_m: Float,
     pub gravitational_acceleration_m_per_s2: Float,
     pub planck_length_m: Float,
+    /// UIIPM Stinespring projection channel (Theorem UIIPM-02).  Defaults to the
+    /// canonical baryonic lock `theta_0 = arcsin sqrt(23/33)` so every
+    /// pre-existing Causal Point behavior is unchanged.
+    pub stinespring_channel: StinespringProjectionChannel,
+    /// Current operational complexity `C_op` (bits) of the active GET
+    /// operation; zero by default.
+    pub c_op_bits: u64,
 }
 
 fn zero_float() -> Float {
@@ -578,6 +589,8 @@ impl CausalPoint {
             localized_entropy_gradient_per_m,
             gravitational_acceleration_m_per_s2,
             planck_length_m,
+            stinespring_channel: StinespringProjectionChannel::canonical_baryonic(),
+            c_op_bits: 0,
         }
     }
 
@@ -1273,6 +1286,43 @@ mod tests {
         // Successor is itself an admissible Causal Point able to crystallize.
         assert!(successor.is_admissible());
         assert!(successor.try_crystallize_history().is_ok());
+    }
+}
+
+impl CausalPoint {
+    /// Re-parameterize the de-rendering channel by a Stinespring projection
+    /// angle `theta in [0, pi/2]` (e.g. `pure_dark()` for Dark-OS execution).
+    pub fn with_stinespring_channel(mut self, channel: StinespringProjectionChannel) -> Self {
+        self.stinespring_channel = channel;
+        self
+    }
+
+    /// Set the projection angle; rejects `theta` outside `[0, pi/2]`.
+    pub fn set_stinespring_angle(&mut self, theta_rad: Float) -> Result<(), ProjectionFault> {
+        self.stinespring_channel = StinespringProjectionChannel::from_angle(theta_rad)?;
+        Ok(())
+    }
+
+    /// Visible classicalization weight `eta_A(theta)` of the active channel
+    /// (`10/33` at the canonical lock, `0` at the pure-dark lock).
+    pub fn stinespring_eta_visible(&self) -> Float {
+        self.stinespring_channel.eta_a_mpfr()
+    }
+
+    /// Regime I interface admissibility (Theorem UIIPM-04): requires
+    /// `C_op + Delta C_if <= C_local` with `C_local = 6 bit`.
+    pub fn enforce_interface_budget(&self, delta_c_if: u64) -> Result<(), ProjectionFault> {
+        if self.c_op_bits.saturating_add(delta_c_if) > CANONICAL_C_LOCAL_BITS {
+            return Err(ProjectionFault::VisibleLandauerViolation);
+        }
+        Ok(())
+    }
+
+    /// Hereditary X1 compilation (Theorem UIIPM-05.1): returns the local
+    /// framing defect `Delta_fr` injected when an admissible sapient subgraph
+    /// with `Phi_MERA >= 64.0 bits` is threatened (`0/1` otherwise).
+    pub fn compile_hereditary_x1_defect(&self, phi_mera_bits: f64) -> Rational {
+        InterfaceComputeConservationAudit::compile_hereditary_x1_defect(phi_mera_bits)
     }
 }
 

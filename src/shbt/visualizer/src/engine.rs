@@ -6,6 +6,7 @@
 //! evaluates the boundary bit ledger and observer admissibility that
 //! drive `update_epoch(z)`.
 
+use crate::abi::ProjectionAuditCAbi;
 use crate::hud::HorizonLedger;
 
 #[cfg(target_arch = "wasm32")]
@@ -55,6 +56,8 @@ pub struct WasmShbtEngine {
     causal_points: Vec<CausalPointRecord>,
     seeds: Vec<SeedDefectRecord>,
     ledger: HorizonLedger,
+    /// UIIPM POD summary (exact integers + IEEE-754 shadows; no rug/MPFR).
+    projection_audit: ProjectionAuditCAbi,
     particle_count: usize,
     causal_point_count: usize,
     seed_count: usize,
@@ -133,6 +136,7 @@ impl WasmShbtEngine {
             causal_points,
             seeds,
             ledger,
+            projection_audit: ProjectionAuditCAbi::canonical(),
             particle_count,
             causal_point_count,
             seed_count,
@@ -201,6 +205,49 @@ impl WasmShbtEngine {
         self.ledger.to_json_telemetry()
     }
 
+    /// Zero-copy pointer to the 80-byte UIIPM `ProjectionAuditCAbi` summary.
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+    pub fn get_projection_audit_ptr(&self) -> *const ProjectionAuditCAbi {
+        &self.projection_audit as *const ProjectionAuditCAbi
+    }
+
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+    pub fn get_projection_audit_byte_len(&self) -> usize {
+        std::mem::size_of::<ProjectionAuditCAbi>()
+    }
+
+    /// JSON view of the UIIPM summary plus the read-only Stinespring angle
+    /// and cobordism-regime metadata carried by the `HorizonLedger`.
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+    pub fn projection_audit_summary_json(&self) -> String {
+        let mut v = serde_json::to_value(self.projection_audit).unwrap_or_default();
+        if let Some(obj) = v.as_object_mut() {
+            obj.insert(
+                "stinespring_theta_rad".into(),
+                serde_json::json!(self.ledger.stinespring_theta_rad),
+            );
+            obj.insert(
+                "projection_regime_flag".into(),
+                serde_json::json!(self.ledger.projection_regime_flag),
+            );
+        }
+        v.to_string()
+    }
+
+    /// `WasmShbtEngine::projection_audit_summary() -> JsValue` returning the
+    /// UIIPM summary as a JS object (wasm32 only).
+    #[cfg(target_arch = "wasm32")]
+    #[wasm_bindgen]
+    pub fn projection_audit_summary(&self) -> JsValue {
+        js_sys::JSON::parse(&self.projection_audit_summary_json()).unwrap_or(JsValue::NULL)
+    }
+
+    /// Set the read-only Stinespring angle / regime metadata on the ledger.
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
+    pub fn set_projection_channel(&mut self, theta_rad: f32, regime_flag: u32) {
+        self.ledger.set_projection(theta_rad, regime_flag);
+    }
+
     pub fn particle_count(&self) -> usize {
         self.particle_count
     }
@@ -211,6 +258,14 @@ impl WasmShbtEngine {
 
     pub fn seed_count(&self) -> usize {
         self.seed_count
+    }
+}
+
+impl WasmShbtEngine {
+    /// Copy of the UIIPM POD summary (Rust-side access; not exported through
+    /// wasm-bindgen because the struct crosses the boundary by pointer).
+    pub fn projection_audit_summary_pod(&self) -> ProjectionAuditCAbi {
+        self.projection_audit
     }
 }
 
@@ -241,6 +296,29 @@ mod tests {
         }
         let expected = ((23.0_f64 / 33.0) * 64.0).round() as usize;
         assert!((dark as i64 - expected as i64).abs() <= 1, "dark {dark} != {expected}");
+        assert!(engine.get_hud_telemetry_json().contains("redshift"));
+    }
+
+    #[test]
+    fn projection_audit_pod_and_metadata_are_read_only_additions() {
+        let mut engine = WasmShbtEngine::new(16, 2, 1);
+        let pod = engine.projection_audit_summary_pod();
+        assert_eq!(std::mem::size_of::<ProjectionAuditCAbi>(), 80);
+        assert_eq!(engine.get_projection_audit_byte_len(), 80);
+        assert_eq!((pod.stinespring_eta_a_num, pod.stinespring_eta_a_den), (10, 33));
+        assert_eq!((pod.conductor_modulus, pod.primary_modulus), (362_670, 2_901_360));
+        assert_eq!(pod.fault_mask, 0);
+        // Canonical lock theta_0 = arcsin sqrt(23/33) = 0.98785499 rad, base tier.
+        let json = engine.projection_audit_summary_json();
+        assert!(json.contains("\"stinespring_theta_rad\":0.987855"), "{json}");
+        assert!(json.contains("\"projection_regime_flag\":0"));
+        // Pure-dark lock and regime clamp.
+        engine.set_projection_channel(10.0, 9);
+        let json = engine.projection_audit_summary_json();
+        assert!(json.contains("\"projection_regime_flag\":2"));
+        assert!(engine.get_hud_telemetry_json().contains("\"projection_regime_flag\":2"));
+        // Existing epoch behavior is unchanged by the metadata.
+        engine.update_epoch(0.0);
         assert!(engine.get_hud_telemetry_json().contains("redshift"));
     }
 }

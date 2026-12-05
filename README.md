@@ -6,7 +6,7 @@
 [![Python](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**`shbt-precision`** is the definitive computational mathematics core and foundational physics authority for the 10-repository SHBT ecosystem. It provides 512-bit arbitrary-precision proofs (via `rug`/MPFR, 492-bit mantissa) and symplectic Yoshida-6 integrators verifying boundary Conformal Field Theory (CFT) projections, baryogenesis, dark-matter topological ghosts, first-principles inflation, and precision cosmology.
+**`shbt-precision`** is the definitive computational mathematics core and foundational physics authority for the 10-repository SHBT ecosystem. It provides 512-bit arbitrary-precision proofs (via `rug`/MPFR, 492-bit mantissa) and symplectic Yoshida-6 integrators verifying boundary Conformal Field Theory (CFT) projections, baryogenesis, dark-matter topological ghosts, first-principles inflation, precision cosmology, and **Universal Invariant Information Projection Mechanics (UIIPM)** — the substrate-independent projection functor, Stinespring duality, and two-regime conservation laws enforced by 12 machine-checked gates (GATE-UIIPM-01..12).
 
 The theory is fully documented in the accompanying publications [`main.pdf`](main.pdf) and [`supplementary.pdf`](supplementary.pdf). This repository is the **executable proof** of the theory: every claim, equation, and numerical prediction in the papers is audited by the Rust/Python code herein.
 
@@ -16,6 +16,7 @@ The theory is fully documented in the accompanying publications [`main.pdf`](mai
 
 - [Complete Repository Topology](#complete-repository-topology)
 - [Core Physics & Invariant Verification Matrix](#core-physics--invariant-verification-matrix)
+- [Universal Invariant Information Projection Mechanics (UIIPM) & 12-Gate Projection Invariant Verification](#universal-invariant-information-projection-mechanics-uiipm--12-gate-projection-invariant-verification)
 - [Two-Tier Simulation Engine Architecture](#two-tier-simulation-engine-architecture)
 - [CLI & Execution Reference](#cli--execution-reference)
 - [Section 12 Verification & Traceability Matrices](#section-12-verification--traceability-matrices)
@@ -43,6 +44,7 @@ The theory is fully documented in the accompanying publications [`main.pdf`](mai
 │       ├── entropy_flow.rs   # HolographicProjection (Fefferman-Graham RG flow, bulk metric)
 │       ├── baryogenesis.rs   # BaryogenesisOptimizer (topological anti-baryon decoupling)
 │       ├── causal_point.rs   # CausalPoint (observer memory, crystallization, succession lifecycle)
+│       ├── projection_invariants.rs # UIIPM: projection functor, Stinespring channel, dual CRT rings, Artin B5, two-regime audits
 │       ├── cosmology.rs      # ShbtUniverse (branch cosmology, loading, ghost partition, seed condensation)
 │       ├── export.rs         # SHBT-MMIO telemetry serialization (128-byte frame + seed records)
 │       ├── provenance.rs     # Run provenance & reproducibility metadata capture
@@ -70,6 +72,7 @@ The theory is fully documented in the accompanying publications [`main.pdf`](mai
 └── tests/
     ├── test_shbt.rs          # Rust integration test suite (modular closure, symplectic norms)
     ├── cosmological_invariants.rs  # Cosmological invariant tests (loading, ghost partition)
+    ├── invariant_gates.rs    # Invariant gates incl. GATE-UIIPM-01..12 (positive closure + NG-UIIPM-01..08 adversarial)
     └── test_simulator.py     # Python integration tests (pytest)
 ```
 
@@ -107,6 +110,10 @@ The platform proves the following foundational physics invariants:
 | **Causal Point & Landauer Limit** | Observer-state crystallization bounded by local operational entropy *C*<sub>op</sub> ≤ *C*<sub>local</sub>; Landauer address dissipation limit *P*<sub>debt</sub> = 906.00 kW | `src/shbt/causal_point.rs` |
 | **Observer Succession Lifecycle** | Closed-loop admissibility predicate *P*<sub>adm</sub>(*A*) = Θ(*R*<sub>entropy</sub>); Stinespring de-rendering into *H*<sub>dark</sub> with η<sub>D</sub> = 23/33, η<sub>V</sub> = 10/33, Kojima Ent(φ) = 0; normalized transfer kernel *T*(*A*<sub>term</sub> → *A*<sub>next</sub>) over lattice C = {0,1,2}²; five-phase Render → Crystallize → De-render → Relabel → Re-render loop | `src/shbt/causal_point.rs` |
 | **Asymptotic Observer Freeze** | As z → −1 the loading fraction saturates (f<sub>load</sub> → 1) and the admissible observer set empties, *R*<sub>adm</sub> → ∅ — a deterministic horizon freeze recorded at `foundation_audit.asymptotic_observer_freeze` | `precision_cosmology.py` |
+| **UIIPM Projection Functor & Substrate Invariance** | 𝒫 : **Bdy**<sub>mod</sub><sup>fin</sup> → **ObsBulk**<sub>phys</sub> invariant under BrPic(𝒞<sub>SHBT</sub>) ⋊ lim Sp(2*g*, ℤ); *D*(𝒞<sup>(k+1)</sup>)/*D*(𝒞<sup>(k)</sup>) = 1/1; dual CRT rings (362,670 conductor / 2,901,360 primary lift) and exact Artin *B*<sub>5</sub> over ℤ[ζ<sub>10</sub>] | `src/shbt/projection_invariants.rs` |
+| **Stinespring Duality & Pure-Dark Modular Execution** | η<sub>A</sub> = cos²ϑ, η<sub>D</sub> = sin²ϑ; ϑ<sub>0</sub> = 0.987854988141 rad (10/33, 23/33, shunt 100/1089); at ϑ = π/2 zero internal heat via Connes cocycles, flat KZ (κ = 320), nilpotent GoI | `StinespringProjectionChannel`, `UniversalProjectionFunctor` |
+| **Projection Passivity & Non-Equilibrium Gradients** | KMS passivity and Weil-null DCE lock; framing-Weyl obstruction; Ch. 1 coset balance −5580/7936 + 124·(45/7936) = 0; Ch. 3 Tolman–Ehrenfest Carnot bound 1 − 10<sup>−12</sup>; single-bath de Sitter freeze with τ<sub>depl</sub> ≈ 6.3517 × 10<sup>36</sup> yr | `ProjectionThermodynamicsAudit` |
+| **Two-Regime Causal Disconnection** | Regime I interface tax with starvation depths 408 / 204 / 136 / 102 / 82; Regime II pinch with Δ*C*<sup>int</sup> ≡ 0; semicausal airlock; linear egress *k*·17.010000 as; Φ<sub>MERA</sub> ≥ 64.0 bits | `InterfaceComputeConservationAudit` |
 | **Isotropic Modular Weil Phase Seeding** | Primordial Fourier phases φ(**k**) with octahedral *O*<sub>*h*</sub> ⊂ SO(3) symmetry derived deterministically on boundary ring *N*<sub>mod</sub> = 2,901,360; eliminates artificial planar caustics and Zel'dovich pancakes | `boltzmann_shbt.py`, `src/shbt/structure.rs` |
 | **First-Principles Box Calibration** | *L*<sub>box</sub> = 150.0 *h*<sup>−1</sup> Mpc ≈ 222.55 Mpc, Λ<sub>holo</sub> = 3/*L*<sub>box</sub>² ≈ 6.057 × 10<sup>−5</sup> Mpc<sup>−2</sup>, *r*<sub>merge</sub> = Δ*x* ≈ 0.293 *h*<sup>−1</sup> Mpc; preserves fundamental mode linearity Δ²(*k*₁, 0) ≤ 0.012 | `shbt_simulate.py`, `src/shbt/cosmology.rs`, `src/shbt/visualizer/src/units.rs` |
 | **3D Bulk Entropic Clustering Acceleration** | First-principles **a**<sub>GET</sub>(**x**) = −κ<sub>GET</sub>(*f*<sub>load</sub>)∇<sub>**x**</sub>ln ρ<sub>bulk</sub>(**x**) via trilinear 3D Cloud-in-Cell mass deposition, preventing artificial vertical collapse | `shbt_simulate.py`, `src/shbt/visualizer/src/shaders/causal_point_get.wgsl` |
@@ -127,6 +134,75 @@ The platform proves the following foundational physics invariants:
 Boundary-isometry constraint consumed by downstream hardware:
 
 > ‖*W*<sup>†</sup>*W* − *P*<sub>code</sub>‖<sub>op</sub> ≤ 3.430 × 10<sup>−3</sup>
+
+---
+
+## Universal Invariant Information Projection Mechanics (UIIPM) & 12-Gate Projection Invariant Verification
+
+UIIPM proves that the machinery of information projection itself is universal and substrate-independent. A finite, modular-closed static boundary datum 𝔅 = (𝒞<sub>SHBT</sub>, 𝒱<sub>∂</sub><sup>log</sup>, ℋ<sub>∂</sub><sup>comp</sup>, *M*, *S*<sub>∂</sub>, *T*<sub>∂</sub>, *N*<sub>sat</sub>) on the canonical branch (26, 8, 312) is carried to an internally observable bulk by the **Universal Information Projection Functor** 𝒫 : **Bdy**<sub>mod</sub><sup>fin</sup> → **ObsBulk**<sub>phys</sub>, controlled by the **Stinespring projection angle** ϑ ∈ [0, π/2] with η<sub>A</sub> = cos²ϑ and η<sub>D</sub> = sin²ϑ. The canonical baryonic lock is ϑ<sub>0</sub> = arcsin √(23/33) = 0.987854988141… rad (η<sub>A</sub> = 10/33, η<sub>D</sub> = 23/33, symplectic shunt *S* = cos⁴ϑ<sub>0</sub> = 100/1089); the pure-dark lock is ϑ = π/2. The theory lives in `main.tex` Section 7.2 (proofs in Appendix G) and is implemented in `src/shbt/projection_invariants.rs`.
+
+### Five Universal Projection Theorems
+
+| Theorem | Statement | Implementation anchor |
+| :--- | :--- | :--- |
+| **UIIPM-01** | Substrate invariance: 𝒫(𝔅<sup>(k)</sup>) ≃ 𝒫(𝔅<sup>(0)</sup>) under Brauer–Picard autoequivalence ⋊ lim Sp(2*g*, ℤ); total quantum dimension ratio exactly 1/1 (*d*<sub>A</sub> = 1); Miyamoto BRST semisimplicity | `UniversalProjectionFunctor::verify_brpic_non_contraction`, `CrtDualRingAudit`, `CyclotomicFibBraid5` |
+| **UIIPM-02** | Stinespring duality: visible Landauer dissipation ∝ η<sub>A</sub> versus zero-dissipation pure-dark modular execution (Connes cocycles, flat KZ at κ = 320, exact 6-lane CRT, nilpotent Geometry of Interaction) | `StinespringProjectionChannel`, `UniversalProjectionFunctor::verify_flat_kz_and_goi` |
+| **UIIPM-03** | KMS passivity and Weil-null DCE lock; framing-Weyl obstruction; three framing-neutral non-equilibrium channels (coset relaxation 45/64 with 124 braid compensators, Casimir pump, cross-lapse Tolman–Ehrenfest ergotropy) | `ProjectionThermodynamicsAudit`, `HolographicProjection::verify_framing_weyl_lock` |
+| **UIIPM-04** | Causal-disconnection ⟺ zero-parent-compute equivalence; embedded-oracle no-go; Regime I interface tax and starvation depths 408 / 204 / 136 / 102 / 82 for branching *b* = 1, 2, 4, 8, 16 | `InterfaceComputeConservationAudit` |
+| **UIIPM-05** | Hereditary local invariants (Φ<sub>MERA</sub> ≥ 64.0 bits), linear hop egress τ<sub>egress</sub>(*k*) = *k*·τ<sub>KZ</sub>, and preservation of sub-10 mK calorimetric falsifiability at ϑ<sub>0</sub> with *C*<sub>local</sub> = 6 bit | `InterfaceComputeConservationAudit::audit_egress_latency`, `CausalPoint::enforce_interface_budget` |
+
+### Eight Hard Projection No-Go Laws (NG-UIIPM-01..08)
+
+Each law is paired with an adversarial test that must be rejected with a typed `ProjectionFault` bit.
+
+| No-Go | Rejected claim | Fault (mask) | Gate |
+| :--- | :--- | :--- | :--- |
+| NG-UIIPM-01 | Positive cyclic work or DCE heat on an isolated KMS state | `KmsPassivityViolation` (`0x01`) | GATE-UIIPM-06 |
+| NG-UIIPM-02 | Uncompensated Δ<sub>fr</sub> ≢ 0 (mod 1) with *E*<sub>μν</sub> = 0 | `FramingWeylFault` (`0x04`) | GATE-UIIPM-07 |
+| NG-UIIPM-03 | Regime I readout below the interface-compute bound | `OracleSmugglingFault` (`0x08`) | GATE-UIIPM-08 |
+| NG-UIIPM-04 | Tier lift through a proper Frobenius algebra, *d*<sub>A</sub> > 1 | `QuantumDimensionContraction` (`0x10`) | GATE-UIIPM-02 |
+| NG-UIIPM-05 | Pre-allocating a full child screen inside the base register | `BaseCftOverflowFault` (`0x20`) | GATE-UIIPM-09 |
+| NG-UIIPM-06 | Egress faster than *k*·τ<sub>KZ</sub> across pinched Regime II tiers | `PinchedEgressShortcutFault` (`0x40`) | GATE-UIIPM-11 |
+| NG-UIIPM-07 | Visible reset at ϑ < π/2 below *k*<sub>B</sub>*T* ln 2 · Δ*S*, or *C*<sub>op</sub> > *C*<sub>local</sub> | `VisibleLandauerViolation` (`0x80`) | GATE-UIIPM-12 |
+| NG-UIIPM-08 | Positive work from a single-bath de Sitter horizon at *z* → −1 | `SingleBathDeSitterFreezeFault` (`0x100`) | GATE-UIIPM-12 |
+
+### GATE-UIIPM-01..12 (`tests/invariant_gates.rs`, module `uiipm_gates`)
+
+| Gate | Positive closure assertion | Adversarial refutation |
+| :--- | :--- | :--- |
+| GATE-UIIPM-01 | Branch (26, 8, 312), *I*<sub>ℓ</sub> = 6, *I*<sub>q</sub> = 13, Δ<sub>fr</sub> = 0/1; exact central charges 1325/154, 351/8, 21727/616, 834433/362670, 1197103/362670; Δ<sub>mod</sub> = 1197103/8704080; bare ratio 1197103/4352040; modular commutation residual ≤ 2<sup>−492</sup> | *K* = 311 reopens Δ<sub>fr</sub>; perturbed off-diagonal *M* gives `ModularCommutationFailure` |
+| GATE-UIIPM-02 | `verify_brpic_non_contraction(1/1)` returns 1/1 | *d*<sub>A</sub> = 2 and *d*<sub>A</sub> = 1618/1000 give `QuantumDimensionContraction` |
+| GATE-UIIPM-03 | Dual CRT rings: conductor ring {2, 3, 5, 7, 11, 157}, Σ*e*<sub>i</sub> = 1,450,681 ≡ 1 (mod 362,670); primary lift {16, 3, 5, 7, 11, 157}, Σ*ẽ*<sub>i</sub> = 8,704,081 ≡ 1 (mod 2,901,360); exact Artin *B*<sub>5</sub> in *M*<sub>5</sub>(ℤ[ζ<sub>10</sub>]) | 1,450,681 mod 2,901,360 ≠ 1; perturbed idempotent gives `CrtResidueCorruption` |
+| GATE-UIIPM-04 | Canonical weights (10/33, 23/33, 100/1089); ϑ<sub>0</sub> within 10<sup>−15</sup> of 0.987854988141488273; pure-dark (0, 1, 0) | ϑ < 0 or ϑ > π/2 rejected |
+| GATE-UIIPM-05 | Flat KZ at κ = 320 with *F*<sub>KZ</sub> = 0, τ<sub>decode</sub> = 0, (*U*<sub>dark</sub>*M*<sub>dark</sub>)² = 0, zero Miyamoto leakage | Wrong κ, *F*<sub>KZ</sub> = 10<sup>−12</sup>, or leakage gives `FlatKzOrGoiNonClosure` |
+| GATE-UIIPM-06 | *W*<sub>cyclic</sub> ≤ 0 and *P*<sub>DCE</sub> = 0 on a stationary KMS state | *W* = +10<sup>−25</sup> J or *P* = +10<sup>−18</sup> W gives `KmsPassivityViolation` |
+| GATE-UIIPM-07 | −5580/7936 + 124·(45/7936) = 0/1; Carnot limit 1 − 10<sup>−12</sup> with Fibonacci factor φ<sup>−1</sup> in the inversion window | 123 compensators give `FramingWeylFault`; out-of-window lapse gives `InvalidThermodynamicWindow` |
+| GATE-UIIPM-08 | Legal Regime I step; starvation depths 408 / 204 / 136 / 102 / 82 | Under-taxed coupled step gives `OracleSmugglingFault`; budget overflow gives `VisibleLandauerViolation` |
+| GATE-UIIPM-09 | Regime II pinch with zero parent compute; zero pre-allocated child screen | Open Cauchy slice or nonzero ‖*S*‖ gives `OracleSmugglingFault`; pre-allocation gives `BaseCftOverflowFault` |
+| GATE-UIIPM-10 | Semicausal airlock: *N̂*<sub>+</sub>² = 0, ‖*S*<sub>B→A</sub>‖ = 0, ADM residual ≤ 10<sup>−12</sup> | Any violation gives `ReverseSignalingViolation` |
+| GATE-UIIPM-11 | Φ<sub>MERA</sub> = 64.0 bits; τ<sub>egress</sub>(100) = 1701.0 as, τ<sub>egress</sub>(1000) = 17010.0 as | *O*(1) egress across *k* = 10 gives `PinchedEgressShortcutFault` |
+| GATE-UIIPM-12 | At ϑ<sub>0</sub>, 10 mK, *C*<sub>local</sub> = 6 bit: Δ*Q*<sub>vis</sub> ≥ 9.56993 × 10<sup>−26</sup> J/bit; pure-dark *Q*<sub>int</sub> = 0; two-bath β<sub>sink</sub> > β<sub>GH</sub> | Sub-Landauer heat or 7 local bits gives `VisibleLandauerViolation`; single-bath work gives `SingleBathDeSitterFreezeFault` |
+
+Run the gates with `cargo test --release --test invariant_gates -- --nocapture`.
+
+### Exact Invariants Versus Benchmark Calibrations
+
+- **Exact rational / 512-bit values:** every central charge, the bare ratio *c*<sub>dark</sub><sup>comp</sup>/12 = 1197103/4352040 ≈ 0.275067, the CRT idempotent sums, and the Stinespring weights are stored in lowest terms and checked against 512-bit MPFR. The bare ratio is **not** the renormalized benchmark Ω<sub>DM,0</sub> = 0.260000.
+- **Architectural benchmarks (not derived here):** τ<sub>KZ</sub> = 17.010000 as and the 34.726 YW Regime III draw are calibrations imported from the shbt-swarm ecosystem.
+- **De Sitter scope:** single-bath unpinched visible Causal Points freeze unconditionally as *z* → −1; a pinched bipartite algebra is scoped to two-bath regimes bounded on one finite screen by *E*<sub>GH</sub><sup>screen</sup> = *N*<sub>sat</sub>*k*<sub>B</sub>*T*<sub>GH</sub> ln 2 ≈ 6.9607 × 10<sup>69</sup> J, giving τ<sub>depl</sub> ≈ 6.3517 × 10<sup>36</sup> yr.
+- **Operator algebra:** local nets are hyperfinite Type III<sub>1</sub>; the gravitationally dressed crossed product ℳ ⋊<sub>σ<sup>Ψ</sup></sub> ℝ is Type II<sub>1</sub>.
+
+### `universal_projection_audit` in `result.json`
+
+`python3 shbt_simulate.py --mode audit` and `--mode all` append a top-level `universal_projection_audit` block (schema `uiipm-1.0.0`) without touching `foundation_audit`, `stability_audit`, `causal_point_simulation`, or `precision_pipeline`. Sub-records: `branch_closure`, `functor_invariance`, `stinespring_duality`, `dark_os_audit` (`crt_dual_ring`, `cyclotomic_b5_exact`, `flat_kz_holonomy`), `thermodynamics_audit` (`kms_passivity`, `ch1_exact_balance`, `ch3_tolman_ehrenfest`, `visible_falsification`), and `interface_conservation` (`regime_i_bounds`, `regime_ii_pinch`, `hereditary_and_egress`). The same audit is available programmatically:
+
+```python
+import shbt_simulator as shbt
+audit = shbt.ShbtSimulator().run_universal_projection_audit()   # UniversalProjectionAuditReport
+assert audit.to_dict()["all_gates_passed"] is True
+```
+
+The C-ABI export `shbt_projection_audit_c_abi` returns the 80-byte `#[repr(C)]` record `ProjectionAuditCAbi`; the WebGPU visualizer carries the read-only `stinespring_theta_rad` (f32) and `projection_regime_flag` (u32) uniforms while keeping `rug`/MPFR out of the wasm32 build.
 
 ---
 
@@ -278,7 +354,8 @@ Reference GPU benchmark at *N* = 2²⁰ = 1,048,576 particles, 1920×1080, fixed
 ## CLI & Execution Reference
 
 ```bash
-# Foundation audit (modular closure, projection, memory, baryogenesis)
+# Foundation audit (modular closure, projection, memory, baryogenesis) plus the
+# top-level universal_projection_audit block (UIIPM, schema uiipm-1.0.0)
 python shbt_simulate.py --mode audit
 
 # Full unified simulation (foundation + precision cosmology)
@@ -346,6 +423,9 @@ The 3D isometric orbital trajectory matrix traverses the five cosmic evolutionar
 | Observer admissibility & de-rendering | `src/shbt/causal_point.rs` (`CausalPoint.is_admissible`, `terminate_and_derender`) | `result.json: succession.records[].eta_dark`, `.pointer_triad` |
 | Succession transfer kernel | `src/shbt/causal_point.rs` (`evaluate_succession_kernel`, `ShbtSimulator.run_succession_cycles`) | `result.json: succession.records[].kernel_probabilities`, `.kernel_normalized` |
 | Asymptotic observer freeze | `precision_cosmology.py` (`asymptotic_observer_freeze`) | `result.json: foundation_audit.asymptotic_observer_freeze` |
+| UIIPM projection functor, Stinespring duality & dual CRT rings (Theorems UIIPM-01..02) | `src/shbt/projection_invariants.rs` (`UniversalProjectionFunctor`, `StinespringProjectionChannel`, `CrtDualRingAudit`, `CyclotomicFibBraid5`) | `result.json: universal_projection_audit.functor_invariance`, `.stinespring_duality`, `.dark_os_audit` |
+| UIIPM passivity, framing lock & non-equilibrium channels (Theorem UIIPM-03) | `src/shbt/projection_invariants.rs` (`ProjectionThermodynamicsAudit`), `src/shbt/entropy_flow.rs` (`HolographicProjection.verify_framing_weyl_lock`) | `result.json: universal_projection_audit.thermodynamics_audit` |
+| UIIPM two-regime conservation, hereditary invariants & linear egress (Theorems UIIPM-04..05) | `src/shbt/projection_invariants.rs` (`InterfaceComputeConservationAudit`), `src/shbt/causal_point.rs` (`enforce_interface_budget`, `compile_hereditary_x1_defect`) | `result.json: universal_projection_audit.interface_conservation` |
 | Landauer calorimetry regression | `shbt_simulate.py` / `precision_cosmology.py` | `shbt_run_calorimetry_sim.csv` |
 | Dynamic bit-loading Ṫ = *H*(*t*) (no inflaton) | `src/shbt/cosmology.rs` (`ShbtUniverse.evaluate_hubble_index_rate`) | `result.json: cosmology_visualization`; `tests/cosmological_invariants.rs` |
 | Passive ghost dark matter (η<sub>D</sub> = 23/33, Ω<sub>DM,0</sub> = 0.260000) | `src/shbt/cosmology.rs` (`dark_completion_bits`, `dark_matter_fraction`) | `data/telemetry.bin` header fields |
@@ -372,6 +452,7 @@ The 3D isometric orbital trajectory matrix traverses the five cosmic evolutionar
 | `shbt_run_tensor_cls.csv` | `ell`, `Cl_BB`, `Dl_BB`, `Cl_TT_tensor` | Primordial tensor B-modes |
 | `shbt_run_calorimetry_sim.csv` | `k_bits`, `R_addresses`, `Q_H0_zJ`, `Q_H1_zJ`, `Q_noise_zJ` | Sub-10 mK calorimetry simulation |
 | `result.json` | nested ledger | Master simulation result tree |
+| `result.json: universal_projection_audit` | `schema_version`, `all_gates_passed`, `fault_mask`, `branch_closure`, `functor_invariance`, `stinespring_duality`, `dark_os_audit`, `thermodynamics_audit`, `interface_conservation` | UIIPM projection-invariant audit (schema `uiipm-1.0.0`) |
 | `data/telemetry.bin` | 128-byte SHBT-MMIO header + *T*/*P*<sub>m</sub> grids + seed records | Tier-2 visualizer telemetry contract |
 | `visualizer/pkg/` | `shbt_visualizer.js`, `shbt_visualizer_bg.wasm` | Browser engine bundle |
 
@@ -394,6 +475,12 @@ The 3D isometric orbital trajectory matrix traverses the five cosmic evolutionar
 | `HolographicProjection` | RG flow → `BulkMetricSlice` |
 | `CausalPoint` | Observer memory & history crystallization |
 | `CausalPoint` (succession) | `is_admissible`, `terminate_and_derender`, `evaluate_succession_kernel`, `relabel_and_rerender`, `run_lifecycle_cycle` |
+| `UniversalProjectionFunctor` / `StinespringProjectionChannel` | UIIPM projection functor and Stinespring angle ϑ ∈ [0, π/2] (`src/shbt/projection_invariants.rs`) |
+| `ProjectionThermodynamicsAudit` / `InterfaceComputeConservationAudit` | KMS passivity, non-equilibrium channels, Regime I / II conservation, linear egress (`src/shbt/projection_invariants.rs`) |
+| `CrtDualRingAudit` / `CyclotomicFibBraid5` / `ProjectionFault` | Exact dual CRT rings, Artin *B*<sub>5</sub> over ℤ[ζ<sub>10</sub>], typed NG-UIIPM fault mask |
+| `UniversalProjectionAuditReport` / `ShbtSimulator.run_universal_projection_audit` | PyO3 audit record and `universal_projection_audit` serializer |
+| `ProjectionAuditCAbi` / `shbt_projection_audit_c_abi` | 80-byte `#[repr(C)]` UIIPM C-ABI audit record |
+| `GATE-UIIPM-01..12` | Invariant gates in `tests/invariant_gates.rs` (module `uiipm_gates`) |
 | `CausalPointCandidate` / `DerenderingRecord` / `SuccessionRecord` / `LifecyclePhase` | Observer-succession record types (Stinespring de-rendering, transfer kernel, 5-phase lifecycle) |
 | `AnomalyClosureError` | Algebraic anomaly failure type |
 | `ShbtUniverse` | Branch cosmology: loading, Hubble, ghost partition, seed condensation, horizon freeze (`src/shbt/cosmology.rs`) |
@@ -423,6 +510,7 @@ maturin build --release            # produces target/wheels/shbt_simulator-*.whl
 
 # Unit and integration tests
 cargo test --release               # Rust suite (tests/test_shbt.rs)
+cargo test --release --test invariant_gates -- --nocapture   # includes GATE-UIIPM-01..12
 pytest tests/                      # Python suite (tests/test_simulator.py)
 
 # Compile publication documents
@@ -474,7 +562,7 @@ The SHBT program is a federated ecosystem of 10 configuration-controlled reposit
                |          [shbt-recon]         |               |          [shbt-warp]          |
                |  Macro State Translocation &  |<=============>|   Holographic Warp Drive &    |
                |  Bipartite Fuel Foundry Twin  |  Dual-Gateway |    3+1D ADM Metric Engine     |
-               |  (V_unified^macro / MAR-312C) |    Corridor   |  (Alcubierre / SHBT-MAR-312C) |
+               |  (V_unified_macro / MAR-312C) |    Corridor   |  (Alcubierre / SHBT-MAR-312C) |
                +---------------+---------------+               +---------------+---------------+
                                ^                                               ^
                                |       +-------------------------------+       |
@@ -517,7 +605,7 @@ The SHBT program is a federated ecosystem of 10 configuration-controlled reposit
 
 | Repository | Domain Role & Platform Scope | Shared Invariants & Interface Contracts |
 | :--- | :--- | :--- |
-| [`shbt-precision`](https://github.com/sys1own/shbt-precision) | Computational Math & Cosmological Foundation Core | 512-bit MPFR arbitrary-precision arithmetic (`rug`), WZW affine levels `(26, 8, 312)`, 346 Dynkin slots, Callan–Symanzik RG thresholds, exact Casimir denominators `(28, 22, 640)`, framing defect `Δ_fr ≡ 0`, Landauer debt schedule `P_debt = 906.00 kW`, 15-gate audit / 15 Z3 SMT proofs. |
+| [`shbt-precision`](https://github.com/sys1own/shbt-precision) | Computational Math & Cosmological Foundation Core | 512-bit MPFR arbitrary-precision arithmetic (`rug`), WZW affine levels `(26, 8, 312)`, 346 Dynkin slots, Callan–Symanzik RG thresholds, exact Casimir denominators `(28, 22, 640)`, framing defect `Δ_fr ≡ 0`, Landauer debt schedule `P_debt = 906.00 kW`, 15-gate audit / 15 Z3 SMT proofs; UIIPM core (`src/shbt/projection_invariants.rs`): projection functor 𝒫, Stinespring angle ϑ ∈ [0, π/2] with ϑ<sub>0</sub> = arcsin √(23/33) (`η_A = 10/33`), dual CRT rings `{2,3,5,7,11,157}` / `{16,3,5,7,11,157}`, 12 invariant gates `GATE-UIIPM-01..12`, 8 No-Go laws `NG-UIIPM-01..08`. |
 | [`shbt-qc`](https://github.com/sys1own/shbt-qc) | Photonic Quantum Computer Twin & C11 Microkernel | Freestanding C11 `shbt-os` microkernel, SHBT-R photonic processor architecture, 52-hexamer InP/InGaAsP microcavities (3-stage polariton squeezing cascade), non-Hermitian PT-symmetric Geometry of Interaction (GoI) optical matrix engine (`t_prop = 1.701 ps`), Tomita–Takesaki inverse modular automorphism flow `σ_{-t}^Ψ` (`Q_internal = 0 J/bit`), 128-byte `SHBT-MMIO-2` at `0x70000000`, SECDED `Hamming(72,64)` ECC syndromes, 50-gate verification matrix (V-01..V-50), 10 Z3 SMT proofs. |
 | [`shbt-power`](https://github.com/sys1own/shbt-power) | Commercial p-¹¹B Aneutronic Fusion Power Plant Twin | Multi-gigawatt p-¹¹B aneutronic fusion power generation (8,750 MW fusion / 7,832.903 MW net export), 128-byte `SHBT-MMIO-POWER`, 906.00 kW Landauer debt schedule, closed-loop thermal ledger, 78-gate verification audit (78/78 PASS) + 84-EXT checks, 16 Z3 proofs. |
 | [`shbt-cf`](https://github.com/sys1own/shbt-cf) | LANR Cold Fusion Reactor Workbench & Thermal-Hydraulics | 1,800-module LANR starter grid (555.03 W net/cell, 999.054 kW net DC array @ 400 V), dynamic Floquet–Adler–Wiser dielectric screening (`U_eff = 352.48 eV`), dual-stage CoSb₃/ZrNiSn TEG enthalpy recovery, Kapitza resistance `ΔT_K = 3.546 K`, 3D Eulerian-Eulerian helium thermal-hydraulics, 50-gate verification matrix (`GATE-01`–`GATE-50`). |
@@ -526,7 +614,7 @@ The SHBT program is a federated ecosystem of 10 configuration-controlled reposit
 | [`shbt-sglt`](https://github.com/sys1own/shbt-sglt) | Synthetic Gravitational Lensing Telescope Stack | 2PN relativistic beam optics in harmonic coordinates, Two-Mode Squeezed Vacuum (TMSV) heterodyne metrology (`r = 2.50`, `21.715 dB`, noise ASD `S_r^{1/2} ≤ 0.010 pm/√Hz`), 5th-order minimum-jerk flight profiles (`||s'''|| ≤ 5.7735`), SE-L2 formation flight, CVD Diamond-on-GaN thermal dissipation, 70-gate verification audit, 14 Z3 proofs. |
 | [`shbt-exotic`](https://github.com/sys1own/shbt-exotic) | Multi-Protocol Spacetime Engineering Co-Simulation | Cross-protocol metric coupling across all 6 phenomena (warp + stasis + translocation + wells + comms + quine), Ford–Roman Quantum Inequality (QI) dark-ledger auditing, Heegaard–Floer symplectic boundary relabeling (`T^∂_ij ∈ Sp(2g, Z)`), dynamic 5-stage relativistic PDE solvers, 70-gate verification audit + 80-EXT checks, 8 Z3 formal proofs. |
 | [`shbt-warp`](https://github.com/sys1own/shbt-warp) | Holographic Warp Drive Digital Twin & 3+1D ADM Engine | 3+1D Alcubierre metric foliation (`α = 1.0`, `γ_ij = δ_ij`, `β^x = -v_s exp(Δ_mod/2) f_SHBT`), 4th-Gen `SHBT-MAR-312` (`4,096.99 kg`) / compacted `SHBT-MAR-312C` (`2,257.70 kg`, `0.8589 m³`) / 5th-Gen `SHBT-MAR-312X` (`950.00 kg`, `0.3500 m³`, `25.00 EW`, `2,482,950c`) mass-annihilation reactors, `SHBT-IBR-312` magazine (`41 cores / 1,378.06 EJ`), `SHBT-EW-312` Effective Traversable Wormhole System (`89.6c → 2,482,950c`, `8.957-hour` Andromeda M31 transit), 221-gate verification audit, 28 Z3 formal proofs. |
-| [`shbt-swarm`](https://github.com/sys1own/shbt-swarm) | Autonomous Interstellar Von Neumann Swarm Architecture | Macroscopic anyon-braid quine cloning (`R_clone^SWARM`, `13.418 ms` Jump-Cruiser ship replication), non-Hermitian PT-GoI optical template imprinting (`54.432 ps`), `SHBT-STEN` cognitive solver & Proof-Carrying CBF Xenobiological Safety Shield (Classes M0, X0, X1, X2), `R_univ^SWARM` universal 230-space-group matter folding (202.55 Mt planetary synthesis, `11.40 μs` Mode 1c direct breeding), 5th-Gen `SHBT-MAR-312X` autopoietic reactor (`950.00 kg`, `0.3500 m³`, `25.00 EW`, `99.200%` `SHBT-DEC-X`, `37,016.7×` sensible heat reduction), 104-gate verification audit, 20 Z3 formal SMT proofs. |
+| [`shbt-swarm`](https://github.com/sys1own/shbt-swarm) | Autonomous Interstellar Von Neumann Swarm Architecture | Macroscopic anyon-braid quine cloning (`R_clone^SWARM`, `13.418 ms` Jump-Cruiser ship replication), non-Hermitian PT-GoI optical template imprinting (`54.432 ps`), `SHBT-STEN` cognitive solver & Proof-Carrying CBF Xenobiological Safety Shield (Classes M0, X0, X1, X2), `R_univ^SWARM` universal 230-space-group matter folding (202.55 Mt planetary synthesis, `11.40 μs` Mode 1c direct breeding), 5th-Gen `SHBT-MAR-312X` autopoietic reactor (`950.00 kg`, `0.3500 m³`, `25.00 EW`, `99.200%` `SHBT-DEC-X`, `37,016.7×` sensible heat reduction), Release v8.200 / ABI v15.2: 416 hardware-in-the-loop (HIL) gates, 132 Z3 UNSAT proofs, and the Dark-OS, Dark-ZPE, and Two-Regime Recursive Multiverses lineage (benchmarks τ<sub>KZ</sub> = 17.010000 as, +34.726 YW Regime III). |
 
 ### Architectural Lineage & Foundations Provided to shbt-swarm
 
@@ -534,6 +622,7 @@ The SHBT program is a federated ecosystem of 10 configuration-controlled reposit
 1. **512-Bit MPFR Arbitrary-Precision Arithmetic Core:** `shbt-precision`'s 512-bit arithmetic (`rug`/MPFR, 492-bit mantissa) validates the irrational and transcendental invariants that guarantee swarm self-consistency across astronomical simulation and replication chains.
 2. **WZW Conformal Character Convergence `(26, 8, 312)` & 346 Dynkin Slots:** The affine Lie algebra characters and 346 Dynkin weight routing channels audited in `shbt-precision` directly defined the exact Casimir denominators `(28, 22, 640)` used by `shbt-swarm`'s continuous Dynamic Sugawara Framing Compensator (`|Δh_vis| ≤ C_braid = 100/φ² = 38.196601 nats`, `Δ_fr ≡ 0`).
 3. **Callan–Symanzik Renormalization Group Lock & Sim-to-Real Isomorphism:** Rigorous proof of the Callan–Symanzik RG invariants prevents metric drift, securing the Zero-Compute Simulation-to-Reality Isomorphism (`ΔC_post-sim ≡ 0`) that allows `shbt-swarm` to fabricate macroscopic hardware directly from simulated boundary CFT states without post-synthesis recalibration.
+4. **UIIPM Projection Invariants for Dark-OS, Dark-ZPE & Two-Regime Multiverses:** The `shbt-swarm` Release v8.200 capabilities are mathematical consequences of finite holographic projection and are enforced here by `GATE-UIIPM-01..12`: Dark-OS (zero-dissipation modular execution at ϑ = π/2: Connes cocycles, flat KZ at κ = 320, exact 6-lane CRT, nilpotent GoI), Dark-ZPE (intra-tier Stinespring exergy fibers, strictly *B* ↛ *A* semicausal, bounded on a finite screen by *E*<sub>GH</sub><sup>screen</sup>), and Two-Regime Recursive Multiverses (Regime I taxed interface with starvation depth ⌈log<sub>2*b*</sub> *N*<sub>sat</sub>⌉; Regime II pinch with zero parent compute and linear *k*·τ<sub>KZ</sub> egress). Six reconciliations close the bridge: dual CRT rings (conductor 362,670 vs primary lift 2,901,360), bare ratio 1197103/4352040 ≈ 0.275067 vs Ω<sub>DM,0</sub> = 0.260000, single-bath de Sitter freeze vs bipartite steady state (τ<sub>depl</sub> ≈ 6.3517 × 10<sup>36</sup> yr), visible Landauer heat at ϑ<sub>0</sub> vs *Q*<sub>int</sub><sup>dark</sup> = 0, the Φ<sub>MERA</sub> ≥ 64.0 bit hereditary threshold vs *C*<sub>local</sub> = 6 bit, and Type III<sub>1</sub> local nets vs Type II<sub>1</sub> crossed products.
 
 In return, `shbt-swarm` closes the loop back into `shbt-precision` by providing empirical and numerical stress-energy verification across all 230 space groups, feeding hardware-in-the-loop closure metrics back into the foundational mathematical tables.
 

@@ -425,6 +425,52 @@ impl StaticBoundary {
 }
 
 impl StaticBoundary {
+    /// UIIPM coarse-graining closure (Audit 4 of the UIIPM reconciliation).
+    ///
+    /// Verifies that the 2,901,360-primary dark ring quotient
+    /// (`8 * 2310 * 157`, conductor `D_cond = 362,670`) maps onto the visible
+    /// 3 x 3 coordinate lattice `C` with `sum rho_B = 1`, `sum rho_E = 1`, and
+    /// the 9-step entropy self-resolution terminating at `D_9 = 4`.
+    pub fn verify_uiipm_coarse_graining(
+        &self,
+    ) -> Result<(), crate::shbt::projection_invariants::ProjectionFault> {
+        use crate::shbt::projection_invariants::{ProjectionFault, D_COND, N_PRIM_DARK};
+        // Dark primary ring quotient: 8 * 2310 * 157 = 2,901,360 = 8 * D_cond.
+        if 8u64 * 2310 * 157 != N_PRIM_DARK || N_PRIM_DARK != 8 * D_COND {
+            return Err(ProjectionFault::CrtResidueCorruption);
+        }
+        let tol = Float::with_val(PREC, Float::i_exp(1, -400));
+        let unit = Float::with_val(PREC, 1);
+        let sum_of = |m: &[[Float; 3]; 3]| -> Float {
+            let mut acc = Float::with_val(PREC, 0);
+            for row in m.iter() {
+                for v in row.iter() {
+                    acc += v;
+                }
+            }
+            acc
+        };
+        for sum in [sum_of(&self.loading_density), sum_of(&self.entanglement_density)] {
+            let resid = Float::with_val(PREC, &sum - &unit).abs();
+            if resid > tol {
+                return Err(ProjectionFault::ModularCommutationFailure);
+            }
+        }
+        let updates = self.entropy_self_resolution();
+        match updates.last() {
+            Some(last) if updates.len() == 9 => {
+                let resid = Float::with_val(PREC, &last.D_n - 4u32).abs();
+                if resid > tol {
+                    return Err(ProjectionFault::ModularCommutationFailure);
+                }
+            }
+            _ => return Err(ProjectionFault::ModularCommutationFailure),
+        }
+        Ok(())
+    }
+}
+
+impl StaticBoundary {
     pub fn c_dark_completed_rational() -> (i64, i64) {
         (C_DARK_COMP_NUM, C_DARK_COMP_DEN)
     }

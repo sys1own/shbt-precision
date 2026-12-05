@@ -2072,6 +2072,15 @@ def simulate(config: dict[str, Any]) -> dict[str, Any]:
         # High-precision stationarity and thermal-flux audit (Section 9.12).
         result["stability_audit"] = _rs.get_stability_audit()
 
+        # UIIPM: Universal Invariant Information Projection Mechanics audit
+        # (additive top-level block; schema uiipm-1.0.0, Theorems UIIPM-01..05,
+        # NG-UIIPM-01..08).  Exact rational strings + 512-bit MPFR decimals.
+        result["universal_projection_audit"] = (
+            audit_dict["universal_projection_audit"]
+            if "universal_projection_audit" in audit_dict
+            else sim.run_universal_projection_audit().to_dict()
+        )
+
         # Direct foundation audit keys (Section 12 & shbt15 requirement).
         foundation = result.setdefault("foundation_audit", {})
         if "uniqueness_proof" in audit_dict:

@@ -1475,6 +1475,12 @@ fn get_stability_audit(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
 }
 
 #[pyfunction]
+#[pyo3(name = "run_universal_projection_audit")]
+fn run_universal_projection_audit_py() -> shbt::UniversalProjectionAuditReport {
+    shbt::run_universal_projection_audit()
+}
+
+#[pyfunction]
 fn run_uniqueness_audit() -> shbt::UniquenessAuditReport {
     shbt::run_uniqueness_audit()
 }
@@ -3506,6 +3512,8 @@ pub struct ShbtReport {
     pub calorimetry_report: CalorimetryAuditReport,
     pub quadratic_annihilation_audit: QuadraticAnnihilationAudit,
     pub thermal_ladder: MultiEpochThermalLadderResult,
+    /// UIIPM `universal_projection_audit` block (additive; schema uiipm-1.0.0).
+    pub universal_projection_audit: UniversalProjectionAuditReport,
 }
 
 #[pymethods]
@@ -3544,7 +3552,13 @@ impl ShbtReport {
         d.set_item("quadratic_charge_annihilation", self.quadratic_annihilation_audit.to_dict(py)?)?;
         d.set_item("thermal_ladder", self.thermal_ladder.to_dict(py)?)?;
         d.set_item("stability_audit", verify_stability_audit().to_dict(py)?)?;
+        d.set_item("universal_projection_audit", self.universal_projection_audit.to_dict(py)?)?;
         Ok(d)
+    }
+
+    #[getter]
+    fn universal_projection_audit(&self) -> UniversalProjectionAuditReport {
+        self.universal_projection_audit.clone()
     }
 
     #[getter]
@@ -3749,7 +3763,13 @@ impl ShbtSimulator {
             calorimetry_report,
             quadratic_annihilation_audit,
             thermal_ladder,
+            universal_projection_audit: run_universal_projection_audit(),
         }
+    }
+
+    /// Execute the full UIIPM audit (Theorems UIIPM-01..05, NG-UIIPM-01..08).
+    fn run_universal_projection_audit(&self) -> UniversalProjectionAuditReport {
+        run_universal_projection_audit()
     }
 
     fn run_uniqueness_audit(&self) -> UniquenessAuditReport {
@@ -3933,6 +3953,12 @@ mod shbt_simulator {
 
     #[pymodule_export]
     use super::get_geometric_kappa;
+
+    #[pymodule_export]
+    use super::shbt::UniversalProjectionAuditReport;
+
+    #[pymodule_export]
+    use super::run_universal_projection_audit_py;
 
     #[pymodule_export]
     use super::get_su2_quantum_dimension;

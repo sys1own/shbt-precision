@@ -347,8 +347,12 @@ impl ShbtUniverse {
         (std::f64::consts::LN_10 * log_ratio * 0.1).exp().clamp(0.0, 1.0)
     }
 
-    /// Present-day dark matter fraction Omega_DM,0 = c_dark^comp / 12 = 0.26
-    /// with c_dark^comp = K/100 on the canonical branch.
+    /// Present-day dark matter fraction Omega_DM,0 = c_dark^ren / 12 = 0.26
+    /// with the renormalized phenomenological completion c_dark^ren = K/100
+    /// = 3.12 on the canonical branch.  This is distinct from the exact bare
+    /// modular ratio c_dark^comp / 12 = 1197103/4352040 ~= 0.275067 (see
+    /// `UniversalProjectionFunctor::modular_debt_exact`); the two are never
+    /// identified.
     pub fn dark_matter_fraction(&self) -> Float {
         self.float(self.params.parent_level as f64 / 100.0 / 12.0)
     }

@@ -4,7 +4,7 @@ use crate::shbt::boundary::PREC;
 use crate::shbt::boundary::StaticBoundary;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use rug::Float;
+use rug::{Float, Rational};
 
 #[derive(Debug, Clone)]
 #[pyclass]
@@ -104,6 +104,21 @@ pub struct HolographicProjection {
     pub lambda_feedback: Float,
     pub prime_conductor_sum: u32,
     P: [[Float; 4]; 3],
+}
+
+impl HolographicProjection {
+    /// UIIPM framing-Weyl lock (NG-UIIPM-02): asserts `Delta_fr = 0` prior to
+    /// `project_static_block_to_bulk` / metric synthesis.  Any non-zero (mod 1)
+    /// framing defect sources `E_{mu nu} != 0` and is rejected.
+    pub fn verify_framing_weyl_lock(
+        &self,
+        delta_fr: &Rational,
+    ) -> Result<(), crate::shbt::projection_invariants::ProjectionFault> {
+        if *delta_fr.denom() != 1 || *delta_fr.numer() != 0 {
+            return Err(crate::shbt::projection_invariants::ProjectionFault::FramingWeylFault);
+        }
+        Ok(())
+    }
 }
 
 fn zero_float() -> Float {

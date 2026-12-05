@@ -212,6 +212,19 @@ pub struct HorizonLedger {
     pub total_landauer_debt_gw: f64,
     pub observer_admissibility_cardinality: usize,
     pub conservation_residual: f64,
+    /// UIIPM Stinespring projection angle `theta in [0, pi/2]` (read-only
+    /// metadata; canonical lock `theta_0 = arcsin sqrt(23/33) = 0.9878550`).
+    #[serde(default = "canonical_stinespring_theta_rad")]
+    pub stinespring_theta_rad: f32,
+    /// UIIPM cobordism regime: 0 = base visible tier (k = 0),
+    /// 1 = Regime I (coupled sandbox), 2 = Regime II (autonomous pinched).
+    #[serde(default)]
+    pub projection_regime_flag: u32,
+}
+
+/// Canonical Stinespring lock `theta_0 = arcsin sqrt(23/33)` as an `f32`.
+pub fn canonical_stinespring_theta_rad() -> f32 {
+    (23.0_f64 / 33.0).sqrt().asin() as f32
 }
 
 impl HorizonLedger {
@@ -230,7 +243,21 @@ impl HorizonLedger {
             total_landauer_debt_gw: 0.0,
             observer_admissibility_cardinality: 1024,
             conservation_residual: 1.0e-128,
+            stinespring_theta_rad: canonical_stinespring_theta_rad(),
+            projection_regime_flag: 0,
         }
+    }
+
+    /// Set the read-only UIIPM projection metadata; `theta` is clamped to
+    /// `[0, pi/2]` and the regime flag to `{0, 1, 2}`.
+    pub fn set_projection(&mut self, theta_rad: f32, regime_flag: u32) {
+        self.stinespring_theta_rad = theta_rad.clamp(0.0, std::f32::consts::FRAC_PI_2);
+        self.projection_regime_flag = regime_flag.min(2);
+    }
+
+    /// True at the pure-dark lock `theta = pi/2` (`eta_A = 0`, zero visible emission).
+    pub fn is_pure_dark_projection(&self) -> bool {
+        self.stinespring_theta_rad >= std::f32::consts::FRAC_PI_2
     }
 
     pub fn compute_hubble(&self, z: f64) -> f64 {

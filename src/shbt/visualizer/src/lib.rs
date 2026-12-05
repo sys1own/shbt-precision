@@ -24,7 +24,7 @@ mod particle;
 mod telemetry;
 mod units;
 
-pub use abi::{CosmicBandHistogram, MeshCellAtomic, ShbtMmioHeaderV2};
+pub use abi::{CosmicBandHistogram, MeshCellAtomic, ProjectionAuditCAbi, ShbtMmioHeaderV2};
 pub use emergence::{EmergenceUniforms, HaloMerger, D5_MERGE_COEFFICIENT, KAPPA_STAR_D5};
 pub use engine::{CausalPointRecord, ParticleRecord, SeedDefectRecord, WasmShbtEngine};
 pub use units::{
@@ -185,7 +185,10 @@ struct SandboxGetParams {
     gamma_scale: f32,
     /// Comoving box size (Mpc/h).
     box_size: f32,
-    pad: [f32; 2],
+    /// UIIPM Stinespring projection angle (read-only; was `pad[0]`).
+    stinespring_theta_rad: f32,
+    /// UIIPM cobordism regime flag: 0 base, 1 Regime I, 2 Regime II (was `pad[1]`).
+    projection_regime_flag: u32,
 }
 
 /// GPU-side sandbox observer record (48 bytes, causal_point_get.wgsl
@@ -521,6 +524,10 @@ pub struct ShbtWebGpuEngine {
     readback: SeedReadback,
 
     num_particles: u32,
+    /// UIIPM read-only Stinespring angle / regime metadata streamed into the
+    /// sandbox GET uniform (canonical lock theta_0, base tier by default).
+    ledger_stinespring_theta_rad: f32,
+    ledger_projection_regime_flag: u32,
     mean_raw_total: f64,
     timeline: TimelineController,
     frame_index: u64,
@@ -2097,6 +2104,8 @@ impl ShbtWebGpuEngine {
             sampler,
             readback,
             num_particles,
+            ledger_stinespring_theta_rad: hud::canonical_stinespring_theta_rad(),
+            ledger_projection_regime_flag: 0,
             mean_raw_total,
             timeline: TimelineController::default(),
             frame_index: 0,
@@ -3404,7 +3413,8 @@ impl ShbtWebGpuEngine {
             kappa_get: units::kappa_get(f_load as f32),
             gamma_scale: 1.0,
             box_size: BOX_SIZE,
-            pad: [0.0; 2],
+            stinespring_theta_rad: self.ledger_stinespring_theta_rad,
+            projection_regime_flag: self.ledger_projection_regime_flag,
         };
         self.queue.write_buffer(
             &self.sandbox_params_buffer,
@@ -4717,6 +4727,16 @@ impl ShbtWebGpuEngine {
     #[wasm_bindgen]
     pub fn hud_json(&self) -> String {
         self.hud_json_impl()
+    }
+
+    /// UIIPM read-only projection metadata: Stinespring angle
+    /// `theta in [0, pi/2]` (clamped) and cobordism regime flag
+    /// (0 base, 1 Regime I, 2 Regime II).  Streams into the sandbox GET
+    /// uniform without altering any existing shader behavior.
+    #[wasm_bindgen]
+    pub fn set_projection_channel(&mut self, theta_rad: f32, regime_flag: u32) {
+        self.ledger_stinespring_theta_rad = theta_rad.clamp(0.0, std::f32::consts::FRAC_PI_2);
+        self.ledger_projection_regime_flag = regime_flag.min(2);
     }
 
     /// Debug export: emergence uniform inputs + readback state as seen by

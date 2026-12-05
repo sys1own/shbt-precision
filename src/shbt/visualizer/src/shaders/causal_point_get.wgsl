@@ -335,8 +335,9 @@ struct SandboxGetParams {
     kappa_get: f32,
     gamma_scale: f32,          // FDT 1/(3 sigma_v^2) prefactor
     box_size: f32,             // comoving Mpc/h
-    pad0: f32,
-    pad1: f32,
+    // UIIPM read-only projection metadata (same offsets as the former pads):
+    stinespring_theta_rad: f32, // theta in [0, pi/2]; theta_0 = asin(sqrt(23/33)) visible / Channel A
+    projection_regime_flag: u32, // 0 base tier, 1 Regime I, 2 Regime II
 };
 
 // Mirrors the 48-byte CausalObserver record shared with
