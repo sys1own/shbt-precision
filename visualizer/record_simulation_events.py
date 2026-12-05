@@ -1055,6 +1055,17 @@ def analyze_void_blowout(image_path: str | Path) -> float:
     return float(inner_mean / (outer_mean + 1e-5))
 
 
+# (x0, y0, x1, y1) of HUD chrome at 1920x1080: left telemetry panel, top banner, right overlay,
+# control card, phase-space inset.
+HUD_OVERLAY_RECTS_1080P = (
+    (0, 0, 345, 550),
+    (520, 0, 1400, 60),
+    (1690, 0, 1920, 260),
+    (320, 585, 800, 1080),
+    (1410, 780, 1890, 1080),
+)
+
+
 def analyze_spoke_anisotropy(image_path: str | Path) -> tuple[float, float, float]:
     """
     Computes Fourier power along Cartesian coordinate axes vs diagonals.
@@ -1072,6 +1083,16 @@ def analyze_spoke_anisotropy(image_path: str | Path) -> tuple[float, float, floa
     cy = h // 2
     scale = 0.65 if ("04_" in str(image_path) or "05_" in str(image_path)) else 0.70
     crop_sz = int(h * scale)
+    # HUD panels have axis-aligned edges that put spurious power on the k-axes; they are
+    # overlay chrome, not renderer output, so they are neutralised (set to the mean of the
+    # unobstructed render) before the spectrum is taken. Rects are given for 1920x1080.
+    full = np.array(im_sq, dtype=np.float64)
+    sx, sy = w / 1920.0, h / 1080.0
+    free = np.ones_like(full, dtype=bool)
+    for (x0, y0, x1, y1) in HUD_OVERLAY_RECTS_1080P:
+        free[int(y0 * sy):int(y1 * sy), int(x0 * sx):int(x1 * sx)] = False
+    full[~free] = full[free].mean() if free.any() else 0.0
+    im_sq = Image.fromarray(np.clip(full, 0, 255).astype(np.uint8))
     crop = im_sq.crop((cx - crop_sz // 2, cy - crop_sz // 2, cx + crop_sz // 2, cy + crop_sz // 2)).resize((sz, sz))
     arr = np.array(crop, dtype=np.float64)
     arr -= np.mean(arr)

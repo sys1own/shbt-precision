@@ -19,12 +19,48 @@
     "quench_pct": "0.00",
     "landauer_gw": "0.000",
     "fps": "0.0",
+    "uiipm_hud": {
+      "#hud-stinespring-theta-val": "0.987855 rad",
+      "#hud-stinespring-split-val": "10/33 : 23/33",
+      "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+      "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS"
+    },
     "asserts": [
       {
         "name": "fps >= 55",
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "UIIPM theta_0 = 0.987855 rad",
+        "pass": true,
+        "detail": "'0.987855 rad'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM split 10/33 : 23/33",
+        "pass": true,
+        "detail": "'10/33 : 23/33'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM Regime II (dC_int = 0)",
+        "pass": true,
+        "detail": "'Regime II (\u0394Cint = 0)'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM d_fr = 0 | 0x00 | 12/12 PASS",
+        "pass": true,
+        "detail": "'\u0394fr = 0 | 0x00 | 12/12 PASS'",
+        "hard": true
+      },
+      {
+        "name": "hud_json UIIPM fields (theta_0, 10/33, Regime II, mask 0)",
+        "pass": true,
+        "detail": "theta=0.98785502 etaA=0.303030303 regime=Regime II (Autonomous) mask=0",
+        "hard": true
       },
       {
         "name": "cosmic age < 0.001 Gyr",
@@ -62,7 +98,13 @@
       "peak_shear": 0,
       "peak_convergence": 0,
       "max_einstein_radius": 0,
-      "horizon_frozen": false
+      "horizon_frozen": false,
+      "stinespringThetaRad": 0.98785502,
+      "etaA": 0.303030303,
+      "etaD": 0.696969697,
+      "projectionRegime": "Regime II (Autonomous)",
+      "uiipmFaultMask": 0,
+      "uiipmAllGatesPassed": true
     }
   },
   {
@@ -73,6 +115,12 @@
     "quench_pct": "69.70",
     "landauer_gw": "0.000",
     "fps": "0.0",
+    "uiipm_hud": {
+      "#hud-stinespring-theta-val": "0.987855 rad",
+      "#hud-stinespring-split-val": "10/33 : 23/33",
+      "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+      "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS"
+    },
     "asserts": [
       {
         "name": "fps >= 55",
@@ -84,6 +132,36 @@
         "name": "quench in [68, 71]",
         "pass": true,
         "detail": "69.70% (theoretical 23/33 = 69.70%)",
+        "hard": true
+      },
+      {
+        "name": "UIIPM theta_0 = 0.987855 rad",
+        "pass": true,
+        "detail": "'0.987855 rad'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM split 10/33 : 23/33",
+        "pass": true,
+        "detail": "'10/33 : 23/33'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM Regime II (dC_int = 0)",
+        "pass": true,
+        "detail": "'Regime II (\u0394Cint = 0)'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM d_fr = 0 | 0x00 | 12/12 PASS",
+        "pass": true,
+        "detail": "'\u0394fr = 0 | 0x00 | 12/12 PASS'",
+        "hard": true
+      },
+      {
+        "name": "hud_json UIIPM fields (theta_0, 10/33, Regime II, mask 0)",
+        "pass": true,
+        "detail": "theta=0.98785502 etaA=0.303030303 regime=Regime II (Autonomous) mask=0",
         "hard": true
       }
     ],
@@ -98,7 +176,13 @@
       "peak_shear": 0,
       "peak_convergence": 0,
       "max_einstein_radius": 0,
-      "horizon_frozen": false
+      "horizon_frozen": false,
+      "stinespringThetaRad": 0.98785502,
+      "etaA": 0.303030303,
+      "etaD": 0.696969697,
+      "projectionRegime": "Regime II (Autonomous)",
+      "uiipmFaultMask": 0,
+      "uiipmAllGatesPassed": true
     }
   },
   {
@@ -107,14 +191,50 @@
     "z_target": 16.0,
     "z_hud": "16.00",
     "quench_pct": "69.70",
-    "landauer_gw": "1.1386e+16",
+    "landauer_gw": "6.0349e+15",
     "fps": "0.0",
+    "uiipm_hud": {
+      "#hud-stinespring-theta-val": "0.987855 rad",
+      "#hud-stinespring-split-val": "10/33 : 23/33",
+      "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+      "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS"
+    },
     "asserts": [
       {
         "name": "fps >= 55",
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "UIIPM theta_0 = 0.987855 rad",
+        "pass": true,
+        "detail": "'0.987855 rad'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM split 10/33 : 23/33",
+        "pass": true,
+        "detail": "'10/33 : 23/33'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM Regime II (dC_int = 0)",
+        "pass": true,
+        "detail": "'Regime II (\u0394Cint = 0)'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM d_fr = 0 | 0x00 | 12/12 PASS",
+        "pass": true,
+        "detail": "'\u0394fr = 0 | 0x00 | 12/12 PASS'",
+        "hard": true
+      },
+      {
+        "name": "hud_json UIIPM fields (theta_0, 10/33, Regime II, mask 0)",
+        "pass": true,
+        "detail": "theta=0.98785502 etaA=0.303030303 regime=Regime II (Autonomous) mask=0",
+        "hard": true
       },
       {
         "name": "active_seeds > 0",
@@ -125,13 +245,13 @@
       {
         "name": "M_seed > 0",
         "pass": true,
-        "detail": "1.257e+13 M_sun",
+        "detail": "6.661e+12 M_sun",
         "hard": true
       },
       {
         "name": "P_debt > 0",
         "pass": true,
-        "detail": "1.139e+16 GW",
+        "detail": "6.035e+15 GW",
         "hard": true
       },
       {
@@ -146,13 +266,19 @@
       "lookback_gyr": 13.54673,
       "f_load": 0.00012681,
       "seedCount": 564,
-      "totalMass": 12567440000000,
-      "landauerDebt": 11386100000000000,
+      "totalMass": 6661034000000,
+      "landauerDebt": 6034896000000000,
       "active_caustics": 564,
-      "peak_shear": 0.453051,
-      "peak_convergence": 0.52334,
+      "peak_shear": 0.439962,
+      "peak_convergence": 0.514898,
       "max_einstein_radius": 0.085,
-      "horizon_frozen": false
+      "horizon_frozen": false,
+      "stinespringThetaRad": 0.98785502,
+      "etaA": 0.303030303,
+      "etaD": 0.696969697,
+      "projectionRegime": "Regime II (Autonomous)",
+      "uiipmFaultMask": 0,
+      "uiipmAllGatesPassed": true
     }
   },
   {
@@ -161,14 +287,50 @@
     "z_target": 3.86,
     "z_hud": "3.860",
     "quench_pct": "69.70",
-    "landauer_gw": "1.3247e+16",
+    "landauer_gw": "9.2373e+15",
     "fps": "0.0",
+    "uiipm_hud": {
+      "#hud-stinespring-theta-val": "0.987855 rad",
+      "#hud-stinespring-split-val": "10/33 : 23/33",
+      "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+      "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS"
+    },
     "asserts": [
       {
         "name": "fps >= 55",
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "UIIPM theta_0 = 0.987855 rad",
+        "pass": true,
+        "detail": "'0.987855 rad'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM split 10/33 : 23/33",
+        "pass": true,
+        "detail": "'10/33 : 23/33'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM Regime II (dC_int = 0)",
+        "pass": true,
+        "detail": "'Regime II (\u0394Cint = 0)'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM d_fr = 0 | 0x00 | 12/12 PASS",
+        "pass": true,
+        "detail": "'\u0394fr = 0 | 0x00 | 12/12 PASS'",
+        "hard": true
+      },
+      {
+        "name": "hud_json UIIPM fields (theta_0, 10/33, Regime II, mask 0)",
+        "pass": true,
+        "detail": "theta=0.98785502 etaA=0.303030303 regime=Regime II (Autonomous) mask=0",
+        "hard": true
       },
       {
         "name": "active_seeds > 0",
@@ -194,13 +356,19 @@
       "lookback_gyr": 12.19072,
       "f_load": 0.00287308,
       "seedCount": 983,
-      "totalMass": 14621560000000,
-      "landauerDebt": 13247140000000000,
+      "totalMass": 10195710000000,
+      "landauerDebt": 9237317000000000,
       "active_caustics": 983,
-      "peak_shear": 0.397093,
-      "peak_convergence": 0.657088,
+      "peak_shear": 0.393612,
+      "peak_convergence": 0.536128,
       "max_einstein_radius": 0.085,
-      "horizon_frozen": false
+      "horizon_frozen": false,
+      "stinespringThetaRad": 0.98785502,
+      "etaA": 0.303030303,
+      "etaD": 0.696969697,
+      "projectionRegime": "Regime II (Autonomous)",
+      "uiipmFaultMask": 0,
+      "uiipmAllGatesPassed": true
     }
   },
   {
@@ -209,8 +377,14 @@
     "z_target": 3.0,
     "z_hud": "3.000",
     "quench_pct": "69.70",
-    "landauer_gw": "1.1422e+16",
+    "landauer_gw": "1.0669e+16",
     "fps": "0.0",
+    "uiipm_hud": {
+      "#hud-stinespring-theta-val": "0.987855 rad",
+      "#hud-stinespring-split-val": "10/33 : 23/33",
+      "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+      "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS"
+    },
     "asserts": [
       {
         "name": "fps >= 55",
@@ -221,13 +395,43 @@
       {
         "name": "landauer_debt > 5e11 GW",
         "pass": true,
-        "detail": "1.142e+16 GW",
+        "detail": "1.067e+16 GW",
         "hard": true
       },
       {
         "name": "quench = 69.7 +/- 1.0",
         "pass": true,
         "detail": "69.70%",
+        "hard": true
+      },
+      {
+        "name": "UIIPM theta_0 = 0.987855 rad",
+        "pass": true,
+        "detail": "'0.987855 rad'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM split 10/33 : 23/33",
+        "pass": true,
+        "detail": "'10/33 : 23/33'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM Regime II (dC_int = 0)",
+        "pass": true,
+        "detail": "'Regime II (\u0394Cint = 0)'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM d_fr = 0 | 0x00 | 12/12 PASS",
+        "pass": true,
+        "detail": "'\u0394fr = 0 | 0x00 | 12/12 PASS'",
+        "hard": true
+      },
+      {
+        "name": "hud_json UIIPM fields (theta_0, 10/33, Regime II, mask 0)",
+        "pass": true,
+        "detail": "theta=0.98785502 etaA=0.303030303 regime=Regime II (Autonomous) mask=0",
         "hard": true
       },
       {
@@ -254,13 +458,19 @@
       "lookback_gyr": 11.65234,
       "f_load": 0.00464599,
       "seedCount": 1024,
-      "totalMass": 12606520000000,
-      "landauerDebt": 11421510000000000,
+      "totalMass": 11776010000000,
+      "landauerDebt": 10669070000000000,
       "active_caustics": 1024,
-      "peak_shear": 0.464144,
-      "peak_convergence": 0.539975,
+      "peak_shear": 0.378877,
+      "peak_convergence": 0.610174,
       "max_einstein_radius": 0.085,
-      "horizon_frozen": false
+      "horizon_frozen": false,
+      "stinespringThetaRad": 0.98785502,
+      "etaA": 0.303030303,
+      "etaD": 0.696969697,
+      "projectionRegime": "Regime II (Autonomous)",
+      "uiipmFaultMask": 0,
+      "uiipmAllGatesPassed": true
     }
   },
   {
@@ -269,14 +479,50 @@
     "z_target": 1.0,
     "z_hud": "1.000",
     "quench_pct": "69.70",
-    "landauer_gw": "1.0129e+16",
+    "landauer_gw": "1.0152e+16",
     "fps": "0.0",
+    "uiipm_hud": {
+      "#hud-stinespring-theta-val": "0.987855 rad",
+      "#hud-stinespring-split-val": "10/33 : 23/33",
+      "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+      "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS"
+    },
     "asserts": [
       {
         "name": "fps >= 55",
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "UIIPM theta_0 = 0.987855 rad",
+        "pass": true,
+        "detail": "'0.987855 rad'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM split 10/33 : 23/33",
+        "pass": true,
+        "detail": "'10/33 : 23/33'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM Regime II (dC_int = 0)",
+        "pass": true,
+        "detail": "'Regime II (\u0394Cint = 0)'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM d_fr = 0 | 0x00 | 12/12 PASS",
+        "pass": true,
+        "detail": "'\u0394fr = 0 | 0x00 | 12/12 PASS'",
+        "hard": true
+      },
+      {
+        "name": "hud_json UIIPM fields (theta_0, 10/33, Regime II, mask 0)",
+        "pass": true,
+        "detail": "theta=0.98785502 etaA=0.303030303 regime=Regime II (Autonomous) mask=0",
+        "hard": true
       },
       {
         "name": "caustics > 0",
@@ -293,7 +539,7 @@
       {
         "name": "gamma_max > 0.05",
         "pass": true,
-        "detail": "0.3873",
+        "detail": "0.4093",
         "hard": true
       },
       {
@@ -308,13 +554,19 @@
       "lookback_gyr": 7.94987,
       "f_load": 0.02449395,
       "seedCount": 1024,
-      "totalMass": 11180340000000,
-      "landauerDebt": 10129390000000000,
+      "totalMass": 11205470000000,
+      "landauerDebt": 10152150000000000,
       "active_caustics": 1024,
-      "peak_shear": 0.387342,
-      "peak_convergence": 0.653576,
+      "peak_shear": 0.409306,
+      "peak_convergence": 0.681211,
       "max_einstein_radius": 0.085,
-      "horizon_frozen": false
+      "horizon_frozen": false,
+      "stinespringThetaRad": 0.98785502,
+      "etaA": 0.303030303,
+      "etaD": 0.696969697,
+      "projectionRegime": "Regime II (Autonomous)",
+      "uiipmFaultMask": 0,
+      "uiipmAllGatesPassed": true
     }
   },
   {
@@ -323,14 +575,50 @@
     "z_target": 0.55,
     "z_hud": "0.5500",
     "quench_pct": "69.70",
-    "landauer_gw": "9.0031e+15",
+    "landauer_gw": "9.9361e+15",
     "fps": "0.0",
+    "uiipm_hud": {
+      "#hud-stinespring-theta-val": "0.987855 rad",
+      "#hud-stinespring-split-val": "10/33 : 23/33",
+      "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+      "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS"
+    },
     "asserts": [
       {
         "name": "fps >= 55",
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "UIIPM theta_0 = 0.987855 rad",
+        "pass": true,
+        "detail": "'0.987855 rad'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM split 10/33 : 23/33",
+        "pass": true,
+        "detail": "'10/33 : 23/33'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM Regime II (dC_int = 0)",
+        "pass": true,
+        "detail": "'Regime II (\u0394Cint = 0)'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM d_fr = 0 | 0x00 | 12/12 PASS",
+        "pass": true,
+        "detail": "'\u0394fr = 0 | 0x00 | 12/12 PASS'",
+        "hard": true
+      },
+      {
+        "name": "hud_json UIIPM fields (theta_0, 10/33, Regime II, mask 0)",
+        "pass": true,
+        "detail": "theta=0.98785502 etaA=0.303030303 regime=Regime II (Autonomous) mask=0",
+        "hard": true
       },
       {
         "name": "cosmic age in [7.0, 9.5] Gyr",
@@ -353,7 +641,7 @@
       {
         "name": "gamma_max > 0.05",
         "pass": true,
-        "detail": "0.4724",
+        "detail": "0.4569",
         "hard": true
       },
       {
@@ -368,13 +656,19 @@
       "lookback_gyr": 5.563979,
       "f_load": 0.0431655,
       "seedCount": 1024,
-      "totalMass": 9937151000000,
-      "landauerDebt": 9003059000000000,
+      "totalMass": 10966990000000,
+      "landauerDebt": 9936091000000000,
       "active_caustics": 1024,
-      "peak_shear": 0.472358,
-      "peak_convergence": 0.581158,
+      "peak_shear": 0.456922,
+      "peak_convergence": 0.683334,
       "max_einstein_radius": 0.085,
-      "horizon_frozen": false
+      "horizon_frozen": false,
+      "stinespringThetaRad": 0.98785502,
+      "etaA": 0.303030303,
+      "etaD": 0.696969697,
+      "projectionRegime": "Regime II (Autonomous)",
+      "uiipmFaultMask": 0,
+      "uiipmAllGatesPassed": true
     }
   },
   {
@@ -383,14 +677,50 @@
     "z_target": 0.0,
     "z_hud": "0.000",
     "quench_pct": "69.70",
-    "landauer_gw": "8.2920e+15",
+    "landauer_gw": "9.3363e+15",
     "fps": "0.0",
+    "uiipm_hud": {
+      "#hud-stinespring-theta-val": "0.987855 rad",
+      "#hud-stinespring-split-val": "10/33 : 23/33",
+      "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+      "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS"
+    },
     "asserts": [
       {
         "name": "fps >= 55",
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "UIIPM theta_0 = 0.987855 rad",
+        "pass": true,
+        "detail": "'0.987855 rad'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM split 10/33 : 23/33",
+        "pass": true,
+        "detail": "'10/33 : 23/33'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM Regime II (dC_int = 0)",
+        "pass": true,
+        "detail": "'Regime II (\u0394Cint = 0)'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM d_fr = 0 | 0x00 | 12/12 PASS",
+        "pass": true,
+        "detail": "'\u0394fr = 0 | 0x00 | 12/12 PASS'",
+        "hard": true
+      },
+      {
+        "name": "hud_json UIIPM fields (theta_0, 10/33, Regime II, mask 0)",
+        "pass": true,
+        "detail": "theta=0.98785502 etaA=0.303030303 regime=Regime II (Autonomous) mask=0",
+        "hard": true
       },
       {
         "name": "cosmic age in [13.0, 14.5] Gyr",
@@ -422,13 +752,19 @@
       "lookback_gyr": 0,
       "f_load": 0.10186786,
       "seedCount": 1024,
-      "totalMass": 9152308000000,
-      "landauerDebt": 8291991000000000,
+      "totalMass": 10304980000000,
+      "landauerDebt": 9336314000000000,
       "active_caustics": 1024,
-      "peak_shear": 0.38083,
-      "peak_convergence": 0.679389,
+      "peak_shear": 0.477947,
+      "peak_convergence": 0.649177,
       "max_einstein_radius": 0.085,
-      "horizon_frozen": false
+      "horizon_frozen": false,
+      "stinespringThetaRad": 0.98785502,
+      "etaA": 0.303030303,
+      "etaD": 0.696969697,
+      "projectionRegime": "Regime II (Autonomous)",
+      "uiipmFaultMask": 0,
+      "uiipmAllGatesPassed": true
     }
   },
   {
@@ -437,14 +773,50 @@
     "z_target": -0.7,
     "z_hud": "-0.7000",
     "quench_pct": "69.70",
-    "landauer_gw": "7.5337e+15",
+    "landauer_gw": "8.8903e+15",
     "fps": "0.0",
+    "uiipm_hud": {
+      "#hud-stinespring-theta-val": "0.987855 rad",
+      "#hud-stinespring-split-val": "10/33 : 23/33",
+      "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+      "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS"
+    },
     "asserts": [
       {
         "name": "fps >= 55",
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "UIIPM theta_0 = 0.987855 rad",
+        "pass": true,
+        "detail": "'0.987855 rad'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM split 10/33 : 23/33",
+        "pass": true,
+        "detail": "'10/33 : 23/33'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM Regime II (dC_int = 0)",
+        "pass": true,
+        "detail": "'Regime II (\u0394Cint = 0)'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM d_fr = 0 | 0x00 | 12/12 PASS",
+        "pass": true,
+        "detail": "'\u0394fr = 0 | 0x00 | 12/12 PASS'",
+        "hard": true
+      },
+      {
+        "name": "hud_json UIIPM fields (theta_0, 10/33, Regime II, mask 0)",
+        "pass": true,
+        "detail": "theta=0.98785502 etaA=0.303030303 regime=Regime II (Autonomous) mask=0",
+        "hard": true
       },
       {
         "name": "cosmic age > 15.0 Gyr",
@@ -470,13 +842,19 @@
       "lookback_gyr": -19.98311,
       "f_load": 0.45593222,
       "seedCount": 1024,
-      "totalMass": 8315338000000,
-      "landauerDebt": 7533696000000000,
+      "totalMass": 9812715000000,
+      "landauerDebt": 8890320000000000,
       "active_caustics": 1024,
-      "peak_shear": 0.477038,
-      "peak_convergence": 0.847024,
+      "peak_shear": 0.453051,
+      "peak_convergence": 0.793405,
       "max_einstein_radius": 0.085,
-      "horizon_frozen": false
+      "horizon_frozen": false,
+      "stinespringThetaRad": 0.98785502,
+      "etaA": 0.303030303,
+      "etaD": 0.696969697,
+      "projectionRegime": "Regime II (Autonomous)",
+      "uiipmFaultMask": 0,
+      "uiipmAllGatesPassed": true
     }
   },
   {
@@ -485,14 +863,50 @@
     "z_target": -0.999,
     "z_hud": "-0.9990",
     "quench_pct": "69.70",
-    "landauer_gw": "1.3022e+16",
+    "landauer_gw": "1.4024e+16",
     "fps": "0.0",
+    "uiipm_hud": {
+      "#hud-stinespring-theta-val": "0.987855 rad",
+      "#hud-stinespring-split-val": "10/33 : 23/33",
+      "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+      "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS"
+    },
     "asserts": [
       {
         "name": "fps >= 55",
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "UIIPM theta_0 = 0.987855 rad",
+        "pass": true,
+        "detail": "'0.987855 rad'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM split 10/33 : 23/33",
+        "pass": true,
+        "detail": "'10/33 : 23/33'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM Regime II (dC_int = 0)",
+        "pass": true,
+        "detail": "'Regime II (\u0394Cint = 0)'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM d_fr = 0 | 0x00 | 12/12 PASS",
+        "pass": true,
+        "detail": "'\u0394fr = 0 | 0x00 | 12/12 PASS'",
+        "hard": true
+      },
+      {
+        "name": "hud_json UIIPM fields (theta_0, 10/33, Regime II, mask 0)",
+        "pass": true,
+        "detail": "theta=0.98785502 etaA=0.303030303 regime=Regime II (Autonomous) mask=0",
+        "hard": true
       },
       {
         "name": "cosmic age > 15.0 Gyr",
@@ -524,13 +938,114 @@
       "lookback_gyr": -119.9317,
       "f_load": 0.99999978,
       "seedCount": 1024,
-      "totalMass": 14373440000000,
-      "landauerDebt": 13022330000000000,
+      "totalMass": 15478770000000,
+      "landauerDebt": 14023760000000000,
       "active_caustics": 1024,
-      "peak_shear": 0.378075,
-      "peak_convergence": 1.189387,
+      "peak_shear": 0.405123,
+      "peak_convergence": 1.113865,
       "max_einstein_radius": 0.085,
-      "horizon_frozen": true
+      "horizon_frozen": true,
+      "stinespringThetaRad": 0.98785502,
+      "etaA": 0.303030303,
+      "etaD": 0.696969697,
+      "projectionRegime": "Regime II (Autonomous)",
+      "uiipmFaultMask": 0,
+      "uiipmAllGatesPassed": true
     }
+  },
+  {
+    "milestone": -2,
+    "label": "UIIPM pure-dark lock toggle",
+    "asserts": [
+      {
+        "name": "baseline split 10/33 : 23/33",
+        "pass": true,
+        "detail": "'10/33 : 23/33'",
+        "hard": true
+      },
+      {
+        "name": "pure-dark theta = 1.570796 rad",
+        "pass": true,
+        "detail": "'1.570796 rad'",
+        "hard": true
+      },
+      {
+        "name": "pure-dark split 0 : 1 (Dark-OS)",
+        "pass": true,
+        "detail": "'0 : 1 (Dark-OS)'",
+        "hard": true
+      },
+      {
+        "name": "pure-dark P_vis = 0 W",
+        "pass": true,
+        "detail": "'0 W'",
+        "hard": true
+      },
+      {
+        "name": "pure-dark etaA == 0 and etaD == 1",
+        "pass": true,
+        "detail": "etaA=0 etaD=1",
+        "hard": true
+      },
+      {
+        "name": "pure-dark gates still 12/12 PASS",
+        "pass": true,
+        "detail": "'\u0394fr = 0 | 0x00 | 12/12 PASS'",
+        "hard": true
+      },
+      {
+        "name": "released split 10/33 : 23/33",
+        "pass": true,
+        "detail": "'10/33 : 23/33'",
+        "hard": true
+      },
+      {
+        "name": "released theta_0 = 0.987855 rad",
+        "pass": true,
+        "detail": "'0.987855 rad'",
+        "hard": true
+      },
+      {
+        "name": "no console / WebGPU errors during toggle",
+        "pass": true,
+        "detail": "0 errors []",
+        "hard": true
+      }
+    ],
+    "uiipm_hud": {
+      "baseline": {
+        "#hud-stinespring-theta-val": "0.987855 rad",
+        "#hud-stinespring-split-val": "10/33 : 23/33",
+        "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+        "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS",
+        "#hud-uiipm-pvis-val": "1.4494e+25 W"
+      },
+      "pure_dark": {
+        "#hud-stinespring-theta-val": "1.570796 rad",
+        "#hud-stinespring-split-val": "0 : 1 (Dark-OS)",
+        "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+        "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS",
+        "#hud-uiipm-pvis-val": "0 W"
+      },
+      "released": {
+        "#hud-stinespring-theta-val": "0.987855 rad",
+        "#hud-stinespring-split-val": "10/33 : 23/33",
+        "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+        "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS",
+        "#hud-uiipm-pvis-val": "1.4050e+25 W"
+      }
+    }
+  },
+  {
+    "milestone": -3,
+    "label": "browser console / WebGPU errors over the whole stills session",
+    "asserts": [
+      {
+        "name": "zero console errors",
+        "pass": true,
+        "detail": "0 errors []",
+        "hard": true
+      }
+    ]
   }
 ]
