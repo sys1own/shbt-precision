@@ -6,7 +6,7 @@
 [![Python](https://img.shields.io/badge/python-3.8+-blue.svg)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-**`shbt-precision`** is the definitive computational mathematics core and foundational physics authority for the 10-repository SHBT ecosystem. It provides 512-bit arbitrary-precision proofs (via `rug`/MPFR, 492-bit mantissa) and symplectic Yoshida-6 integrators verifying boundary Conformal Field Theory (CFT) projections, baryogenesis, dark-matter topological ghosts, first-principles inflation, precision cosmology, and **Universal Invariant Information Projection Mechanics (UIIPM)** — the substrate-independent projection functor, Stinespring duality, and two-regime conservation laws enforced by 12 machine-checked gates (GATE-UIIPM-01..12).
+**shbt-precision** is the definitive computational mathematics core and foundational physics authority for the 10-repository SHBT ecosystem. It provides 512-bit arbitrary-precision proofs (via `rug`/MPFR, 492-bit mantissa) and symplectic Yoshida-6 integrators verifying boundary Conformal Field Theory (CFT) projections, baryogenesis, dark-matter topological ghosts, first-principles inflation, precision cosmology, and **Universal Invariant Information Projection Mechanics (UIIPM)** — the substrate-independent projection functor, Stinespring duality, and two-regime conservation laws enforced by 12 machine-checked gates (GATE-UIIPM-01..12).
 
 The theory is fully documented in the accompanying publications [`main.pdf`](main.pdf) and [`supplementary.pdf`](supplementary.pdf). This repository is the **executable proof** of the theory: every claim, equation, and numerical prediction in the papers is audited by the Rust/Python code herein.
 
@@ -41,6 +41,16 @@ The theory is fully documented in the accompanying publications [`main.pdf`](mai
 │   └── shbt/
 │       ├── mod.rs            # SHBT module root (re-exports, shared types)
 │       ├── boundary.rs       # StaticBoundary (modular data, framing defect, dark pairing)
+│       ├── uniqueness.rs     # DiophantineClassifier / WeilModuleVerifier (canonical-branch uniqueness, module rigidity)
+│       ├── gauge_dynamics.rs # BulkGaugeSlice / KacMoodyBoundary (non-Abelian bulk Yang-Mills closure)
+│       ├── couplings.rs      # GaugeCouplingLedger (512-bit Stinespring Callan-Symanzik beta flow)
+│       ├── flavor.rs         # FlavorMixingEngine (Verlinde fusion, Jacobi bi-unitary SVD)
+│       ├── higgs.rs          # ElectroweakSymmetryBreakingEngine (EWSB, Higgs potential)
+│       ├── qcd.rs            # NonPerturbativeQcdEngine (4-loop QCD, Strong CP resolution)
+│       ├── thermal_history.rs# NonEquilibriumBbnEngine (stiff 8-species BBN network)
+│       ├── inflation.rs      # Boundary inflation & primordial spectra
+│       ├── structure.rs      # StructureFormationEngine (Cardy-capacity HMF, Limber cosmic shear, Weil phase seeding)
+│       ├── calorimetry.rs    # CryogenicCalorimetryEngine (7 mK thermal SDE, Neyman-Pearson detector)
 │       ├── entropy_flow.rs   # HolographicProjection (Fefferman-Graham RG flow, bulk metric)
 │       ├── baryogenesis.rs   # BaryogenesisOptimizer (topological anti-baryon decoupling)
 │       ├── causal_point.rs   # CausalPoint (observer memory, crystallization, succession lifecycle)
@@ -49,7 +59,8 @@ The theory is fully documented in the accompanying publications [`main.pdf`](mai
 │       ├── export.rs         # SHBT-MMIO telemetry serialization (128-byte frame + seed records)
 │       ├── provenance.rs     # Run provenance & reproducibility metadata capture
 │       ├── stability_audit.rs# Numerical stability audit (condition numbers, tolerances)
-│       ├── visualizer/       # Tier-2 shbt-visualizer crate (wgpu/wasm32, WGSL shaders, headless)
+│       ├── visualizer/       # Tier-2 shbt-visualizer crate (wgpu/wasm32): src/{lib,engine,hud,abi,units,emergence,telemetry,particle}.rs,
+│       │                     #   17 WGSL stages in src/shaders/, headless binary, tests/{uiipm_wiring,invariant_gates,...}.rs
 │       └── data/
 │           └── chronometer_data.json  # Cosmic-chronometer H(z) dataset (32 points)
 ├── boltzmann_shbt.py         # Full Boltzmann pipeline, non-Gaussianity templates, CMB & P(k)
@@ -60,10 +71,19 @@ The theory is fully documented in the accompanying publications [`main.pdf`](mai
 ├── supplementary.tex         # Standalone supplementary publication LaTeX manuscript
 ├── supplementary.pdf         # Compiled standalone supplementary monograph PDF
 ├── paper_references.md       # Traceability crosswalk mapping paper sections to source methods
+├── scripts/                  # Verification & recording utilities (verify_cosmology.py, record_*.py)
+├── docs/
+│   └── TRACEABILITY.md       # Section-to-source traceability notes
 ├── visualizer/
-│   ├── index.html            # Browser harness: HUD, timeline scrub, channel toggles
-│   ├── index.js              # Engine driver + SHBT-MMIO telemetry decode
-│   └── pkg/                  # wasm-bindgen output (shbt_visualizer_bg.wasm)
+│   ├── index.html            # Browser harness: HUD, UIIPM readouts + controls, timeline scrub, channel toggles
+│   ├── index.js              # Engine driver + SHBT-MMIO telemetry decode + UIIPM bindings
+│   ├── telemetry_dock.js     # ScientificTelemetryDock (Canvas2D research panels incl. UIIPM tab)
+│   ├── record_simulation_events.py # Playwright 10-milestone + 90 s recorder with DOM/HUD asserts
+│   ├── record_glitch_suite.py      # Seed-glitch visual regression capture
+│   ├── verify_render_quality.py    # Forensic render-quality gates (PNG + video)
+│   ├── milestones/           # 10 canonical milestone PNGs
+│   ├── recordings/           # full_cosmic_evolution.webm + milestone telemetry
+│   └── pkg/                  # wasm-bindgen output (shbt_visualizer_bg.wasm, .js, .d.ts)
 ├── data/
 │   └── telemetry.bin         # SHBT-MMIO telemetry frame (generated)
 ├── examples/
@@ -73,7 +93,9 @@ The theory is fully documented in the accompanying publications [`main.pdf`](mai
     ├── test_shbt.rs          # Rust integration test suite (modular closure, symplectic norms)
     ├── cosmological_invariants.rs  # Cosmological invariant tests (loading, ghost partition)
     ├── invariant_gates.rs    # Invariant gates incl. GATE-UIIPM-01..12 (positive closure + NG-UIIPM-01..08 adversarial)
-    └── test_simulator.py     # Python integration tests (pytest)
+    ├── axiomatic_derivations.rs / first_principles_kernels.rs / test_continuum_transport.rs / test_harness_playground.rs
+    ├── test_simulator.py     # Python integration tests (pytest)
+    └── test_grid_parity.py / test_harness_metrology.py / test_structure_formation.py
 ```
 
 ---
@@ -324,6 +346,17 @@ cargo run --release --manifest-path src/shbt/visualizer/Cargo.toml \
 Click-to-Inspect: click directly on particles, cosmic filaments, or emergent seeds in the 3D viewport to inspect local physical properties (density, velocity, temperature, Landauer debt) via raycasting.
 Equivalent HUD controls: the *Lensing*, *Doppler*, and *Dark glow* toggles plus the λ<sub>lens</sub>, δ<sub>disp</sub>, and glow sliders.
 
+##### UIIPM Stinespring Projection in the Visualizer
+
+The Tier-2 engine is wired to the Universal Invariant Information Projection Mechanics (UIIPM) of Section 7.2:
+
+- **Defaults:** ϑ<sub>0</sub> = arcsin √(23/33) ≈ 0.987855 rad (η<sub>A</sub> : η<sub>D</sub> = 10/33 : 23/33) and regime flag 0 (Regime II, autonomous). At ϑ<sub>0</sub> the shader gains *vis_scale* = η<sub>A</sub> / (10/33) and *dark_scale* = η<sub>D</sub> / (23/33) are exactly 1, so legacy frames are unchanged; at ϑ = π/2 Channel A is exactly 0 and the dark channel is drawn in a bounded electric-violet radiance.
+- **WASM bindings** (`WasmShbtEngine`): `set_stinespring_theta(theta_rad)`, `set_pure_dark_lock(lock)`, `set_projection_regime(regime)` (0 = Regime II, 1 = Regime I), and `projection_audit_summary()`.
+- **HUD fields** (`HudMetrics.uiipm` → `hud_json`, DOM ids): `#hud-stinespring-theta-val`, `#hud-stinespring-split-val`, `#hud-uiipm-regime-val`, `#hud-uiipm-fault-val`.
+- **Controls:** the *UIIPM projection ϑ* panel in the control card provides the ϑ slider (`#slider-theta`), the *Pure-Dark Lock* checkbox (`#pure-dark-lock`, ϑ = π/2, P<sub>vis</sub> = 0 W), and the regime selector (`#select-regime`). The Scientific Telemetry Dock has a **UIIPM** tab (live Stinespring split, flat-KZ clock, dual CRT moduli).
+- **Invariance:** *R*<sub>entropy</sub> and *R*<sub>adm</sub> in the causal-point GET pass are never altered by ϑ; the glitch effect is disabled during recordings.
+- **Gates:** `src/shbt/visualizer/tests/uiipm_wiring.rs` (finite pixels, identity at ϑ<sub>0</sub>, exact zero visible radiance at π/2, schema).
+
 ##### Architectural Guarantees
 
 - **Zero GR compute overhead**: macro-scale lensing operates on screen-space potential gradients in Channel B while micro-scale lensing uses analytical softened point-mass seeds over the emergent pool (*S* ≤ 1024); no geodesic integration runs in the browser loop.
@@ -443,7 +476,7 @@ The 3D isometric orbital trajectory matrix traverses the five cosmic evolutionar
 | Regularized entropic transport & quartic Cardy switch | `src/shbt/visualizer/src/shaders/nbody_pm.wgsl`, `causal_point_get.wgsl` | `tests/test_harness_metrology.py` |
 | Symmetrized Green's function & phase-space atomic binning | `src/shbt/visualizer/src/shaders/nbody_pm.wgsl`, `diagnostics.wgsl` | `visualizer/recordings/` milestone verification |
 
-### Generated-Artifact Data Product Crosswalk (Table 39)
+### Generated-Artifact Data Product Crosswalk (Table 46)
 
 | Artifact | Columns | Content |
 | :--- | :--- | :--- |
@@ -456,7 +489,7 @@ The 3D isometric orbital trajectory matrix traverses the five cosmic evolutionar
 | `data/telemetry.bin` | 128-byte SHBT-MMIO header + *T*/*P*<sub>m</sub> grids + seed records | Tier-2 visualizer telemetry contract |
 | `visualizer/pkg/` | `shbt_visualizer.js`, `shbt_visualizer_bg.wasm` | Browser engine bundle |
 
-### Software Interface Reproduction Contract (Table 40)
+### Software Interface Reproduction Contract (Table 48)
 
 | Symbol | Kind |
 | :--- | :--- |
@@ -486,6 +519,7 @@ The 3D isometric orbital trajectory matrix traverses the five cosmic evolutionar
 | `ShbtUniverse` | Branch cosmology: loading, Hubble, ghost partition, seed condensation, horizon freeze (`src/shbt/cosmology.rs`) |
 | `MmioTelemetryHeader` / `SeedDefectRecord` | SHBT-MMIO serialization (`src/shbt/export.rs`) |
 | `ShbtWebGpuEngine` / `Particle` / `HudMetrics` / `TimelineController` | Tier-2 visualizer (`src/shbt/visualizer`) |
+| `set_stinespring_theta` / `set_pure_dark_lock` / `set_projection_regime` / `projection_audit_summary` | UIIPM WASM visualizer bindings (`src/shbt/visualizer/src/lib.rs`) |
 | `ShbtMmioHeaderV2` / `ParticleRecord` / `CausalPointRecord` / `MeshCellAtomic` | 16-byte aligned C-ABI memory contracts (`src/shbt/visualizer/abi.rs`) |
 | `ScientificTelemetryDock` | Multi-tab Canvas2D scientific telemetry dock & interactive tools (`visualizer/telemetry_dock.js`) |
 
@@ -605,7 +639,7 @@ The SHBT program is a federated ecosystem of 10 configuration-controlled reposit
 
 | Repository | Domain Role & Platform Scope | Shared Invariants & Interface Contracts |
 | :--- | :--- | :--- |
-| [`shbt-precision`](https://github.com/sys1own/shbt-precision) | Computational Math & Cosmological Foundation Core | 512-bit MPFR arbitrary-precision arithmetic (`rug`), WZW affine levels `(26, 8, 312)`, 346 Dynkin slots, Callan–Symanzik RG thresholds, exact Casimir denominators `(28, 22, 640)`, framing defect `Δ_fr ≡ 0`, Landauer debt schedule `P_debt = 906.00 kW`, 15-gate audit / 15 Z3 SMT proofs; UIIPM core (`src/shbt/projection_invariants.rs`): projection functor 𝒫, Stinespring angle ϑ ∈ [0, π/2] with ϑ<sub>0</sub> = arcsin √(23/33) (`η_A = 10/33`), dual CRT rings `{2,3,5,7,11,157}` / `{16,3,5,7,11,157}`, 12 invariant gates `GATE-UIIPM-01..12`, 8 No-Go laws `NG-UIIPM-01..08`. |
+| [`shbt-precision`](https://github.com/sys1own/shbt-precision) | Computational Math & Cosmological Foundation Core | 512-bit MPFR arbitrary-precision arithmetic (`rug`), WZW affine levels `(26, 8, 312)`, 346 Dynkin slots, Callan–Symanzik RG thresholds, exact Casimir denominators `(28, 22, 640)`, framing defect `Δ_fr ≡ 0`, Landauer debt schedule `P_debt = 906.00 kW`, 16 Rust invariant-gate tests in `tests/invariant_gates.rs` (4 foundation gates + `GATE-UIIPM-01..12`); UIIPM core (`src/shbt/projection_invariants.rs`): projection functor 𝒫, Stinespring angle ϑ ∈ [0, π/2] with ϑ<sub>0</sub> = arcsin √(23/33) (`η_A = 10/33`), dual CRT rings `{2,3,5,7,11,157}` / `{16,3,5,7,11,157}`, 12 invariant gates `GATE-UIIPM-01..12`, 8 No-Go laws `NG-UIIPM-01..08`. |
 | [`shbt-qc`](https://github.com/sys1own/shbt-qc) | Photonic Quantum Computer Twin & C11 Microkernel | Freestanding C11 `shbt-os` microkernel, SHBT-R photonic processor architecture, 52-hexamer InP/InGaAsP microcavities (3-stage polariton squeezing cascade), non-Hermitian PT-symmetric Geometry of Interaction (GoI) optical matrix engine (`t_prop = 1.701 ps`), Tomita–Takesaki inverse modular automorphism flow `σ_{-t}^Ψ` (`Q_internal = 0 J/bit`), 128-byte `SHBT-MMIO-2` at `0x70000000`, SECDED `Hamming(72,64)` ECC syndromes, 50-gate verification matrix (V-01..V-50), 10 Z3 SMT proofs. |
 | [`shbt-power`](https://github.com/sys1own/shbt-power) | Commercial p-¹¹B Aneutronic Fusion Power Plant Twin | Multi-gigawatt p-¹¹B aneutronic fusion power generation (8,750 MW fusion / 7,832.903 MW net export), 128-byte `SHBT-MMIO-POWER`, 906.00 kW Landauer debt schedule, closed-loop thermal ledger, 78-gate verification audit (78/78 PASS) + 84-EXT checks, 16 Z3 proofs. |
 | [`shbt-cf`](https://github.com/sys1own/shbt-cf) | LANR Cold Fusion Reactor Workbench & Thermal-Hydraulics | 1,800-module LANR starter grid (555.03 W net/cell, 999.054 kW net DC array @ 400 V), dynamic Floquet–Adler–Wiser dielectric screening (`U_eff = 352.48 eV`), dual-stage CoSb₃/ZrNiSn TEG enthalpy recovery, Kapitza resistance `ΔT_K = 3.546 K`, 3D Eulerian-Eulerian helium thermal-hydraulics, 50-gate verification matrix (`GATE-01`–`GATE-50`). |

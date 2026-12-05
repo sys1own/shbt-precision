@@ -31,6 +31,165 @@ pub mod offsets {
     pub const CRC32: usize = 0x78;
 }
 
+// ---------------------------------------------------------------------------
+// UIIPM projection channel (Stinespring angle theta, cobordism regime).
+// Exact theory values live in the native `shbt_simulator` core; the wasm32
+// visualizer only carries IEEE-754 shadows of the closed-form functions of
+// theta (no rug / MPFR).
+// ---------------------------------------------------------------------------
+
+/// Canonical visible fraction `eta_A(theta_0) = 10/33`.
+pub const ETA_A_CANON: f64 = 10.0 / 33.0;
+/// Canonical dark fraction `eta_D(theta_0) = 23/33`.
+pub const ETA_D_CANON: f64 = 23.0 / 33.0;
+/// Pure-dark lock angle (`eta_A = 0`, `eta_D = 1`).
+pub const THETA_PURE_DARK: f32 = std::f32::consts::FRAC_PI_2;
+/// Tolerance (rad) inside which an angle is treated as the canonical lock;
+/// one f32 ulp of `theta_0` is about 6e-8 rad.
+const THETA_LOCK_SNAP: f64 = 2.0e-7;
+
+/// `eta_A = cos^2(theta)` (visible Channel-A carrying fraction).
+pub fn uiipm_eta_a(theta_rad: f32) -> f64 {
+    let t = theta_rad as f64;
+    if (t - canonical_stinespring_theta_rad() as f64).abs() < THETA_LOCK_SNAP {
+        return ETA_A_CANON;
+    }
+    // Pure-dark lock: any angle at or above the f32 value of pi/2 (the f32
+    // rounding of pi/2 lies 4.4e-8 above the true value) is exactly eta_A = 0.
+    if t >= std::f32::consts::FRAC_PI_2 as f64 - 1.0e-9 {
+        return 0.0;
+    }
+    t.cos().powi(2)
+}
+
+/// `eta_D = sin^2(theta)` (dark Channel-B carrying fraction); `eta_A + eta_D = 1`.
+pub fn uiipm_eta_d(theta_rad: f32) -> f64 {
+    1.0 - uiipm_eta_a(theta_rad)
+}
+
+/// Symplectic shunt `S = cos^4(theta) = eta_A^2` (`100/1089` at `theta_0`).
+pub fn uiipm_symplectic_shunt(theta_rad: f32) -> f64 {
+    uiipm_eta_a(theta_rad).powi(2)
+}
+
+/// Channel-A emission gain `eta_A / (10/33)`; exactly 1.0 at `theta_0`,
+/// exactly 0.0 at the pure-dark lock.
+pub fn uiipm_vis_scale(theta_rad: f32) -> f32 {
+    (uiipm_eta_a(theta_rad) / ETA_A_CANON) as f32
+}
+
+/// Channel-B dark-radiance gain `eta_D / (23/33)`; exactly 1.0 at `theta_0`.
+pub fn uiipm_dark_scale(theta_rad: f32) -> f32 {
+    (uiipm_eta_d(theta_rad) / ETA_D_CANON) as f32
+}
+
+/// Human-readable regime label for a regime flag (0 = II, 1 = I).
+pub fn uiipm_regime_label(regime_flag: u32) -> &'static str {
+    if regime_flag == 0 {
+        "Regime II (Autonomous)"
+    } else {
+        "Regime I (Coupled)"
+    }
+}
+
+/// UIIPM readout block of the HUD telemetry (`hud_json()` fields).
+#[derive(Debug, Clone, Copy)]
+pub struct UiipmHud {
+    pub stinespring_theta_rad: f32,
+    pub eta_a: f64,
+    pub eta_d: f64,
+    pub symplectic_shunt: f64,
+    pub regime_flag: u32,
+    pub framing_defect: f64,
+    pub kappa_kz: u64,
+    pub tau_kz_as: f64,
+    pub c_local_bits: u64,
+    pub phi_mera_bits: f64,
+    pub conductor_modulus: u64,
+    pub primary_modulus: u64,
+    /// 0.0 in Regime II; in Regime I the interface bound `I_dot / tau_KZ`
+    /// for the minimal coupled flux `I_dot = 1 bit` per KZ tick (ops/as).
+    pub parent_internal_compute: f64,
+    pub fault_mask: u32,
+    pub all_gates_passed: bool,
+    pub vis_scale: f32,
+    pub dark_scale: f32,
+}
+
+impl UiipmHud {
+    /// Snapshot for a given Stinespring angle and regime flag.
+    pub fn new(theta_rad: f32, regime_flag: u32) -> Self {
+        let theta = if theta_rad.is_finite() {
+            theta_rad.clamp(0.0, std::f32::consts::FRAC_PI_2)
+        } else {
+            canonical_stinespring_theta_rad()
+        };
+        let regime = regime_flag.min(1);
+        let tau_kz_as = 17.01_f64;
+        Self {
+            stinespring_theta_rad: theta,
+            eta_a: uiipm_eta_a(theta),
+            eta_d: uiipm_eta_d(theta),
+            symplectic_shunt: uiipm_symplectic_shunt(theta),
+            regime_flag: regime,
+            framing_defect: 0.0,
+            kappa_kz: 320,
+            tau_kz_as,
+            c_local_bits: 6,
+            phi_mera_bits: 64.0,
+            conductor_modulus: 362_670,
+            primary_modulus: 2_901_360,
+            parent_internal_compute: if regime == 0 { 0.0 } else { 1.0 / tau_kz_as },
+            fault_mask: 0,
+            all_gates_passed: true,
+            vis_scale: uiipm_vis_scale(theta),
+            dark_scale: uiipm_dark_scale(theta),
+        }
+    }
+
+    pub fn regime_label(&self) -> &'static str {
+        uiipm_regime_label(self.regime_flag)
+    }
+
+    /// Comma-separated `"key":value` pairs (no braces) appended to `hud_json()`.
+    pub fn to_json_fields(&self) -> String {
+        format!(
+            "\"stinespringThetaRad\":{:.8},\"etaA\":{:.10},\"etaD\":{:.10},\
+             \"symplecticShunt\":{:.10},\"projectionRegime\":\"{}\",\
+             \"projectionRegimeFlag\":{},\"framingDefect\":{:.1},\
+             \"kappaKz\":{},\"tauKzAs\":{:.2},\"cLocalBits\":{},\
+             \"phiMeraBits\":{:.1},\"conductorModulus\":{},\
+             \"primaryModulus\":{},\"parentInternalCompute\":{:.10},\
+             \"uiipmFaultMask\":{},\"uiipmAllGatesPassed\":{},\
+             \"uiipmVisScale\":{:.8},\"uiipmDarkScale\":{:.8}",
+            self.stinespring_theta_rad,
+            self.eta_a,
+            self.eta_d,
+            self.symplectic_shunt,
+            self.regime_label(),
+            self.regime_flag,
+            self.framing_defect,
+            self.kappa_kz,
+            self.tau_kz_as,
+            self.c_local_bits,
+            self.phi_mera_bits,
+            self.conductor_modulus,
+            self.primary_modulus,
+            self.parent_internal_compute,
+            self.fault_mask,
+            self.all_gates_passed,
+            self.vis_scale,
+            self.dark_scale,
+        )
+    }
+}
+
+impl Default for UiipmHud {
+    fn default() -> Self {
+        Self::new(canonical_stinespring_theta_rad(), 0)
+    }
+}
+
 /// Decoded HUD metrics for one telemetry frame.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct HudMetrics {
@@ -70,6 +229,8 @@ pub struct HudMetrics {
     pub e_munu_zero: bool,
     /// True when the admissible observer set has frozen (R_adm -> empty).
     pub horizon_frozen: bool,
+    /// UIIPM readout block (Stinespring split, regime, KZ clock, CRT moduli).
+    pub uiipm: UiipmHud,
 }
 
 impl HudMetrics {
@@ -134,6 +295,7 @@ impl HudMetrics {
             e_munu_zero: true,
             horizon_frozen: flags & crate::telemetry::MMIO_FLAG_HORIZON_FROZEN != 0
                 || f_cosmo >= 0.999_999,
+            uiipm: UiipmHud::default(),
         })
     }
 }
@@ -216,8 +378,8 @@ pub struct HorizonLedger {
     /// metadata; canonical lock `theta_0 = arcsin sqrt(23/33) = 0.9878550`).
     #[serde(default = "canonical_stinespring_theta_rad")]
     pub stinespring_theta_rad: f32,
-    /// UIIPM cobordism regime: 0 = base visible tier (k = 0),
-    /// 1 = Regime I (coupled sandbox), 2 = Regime II (autonomous pinched).
+    /// UIIPM cobordism regime: 0 = Regime II (autonomous pinched, default),
+    /// 1 = Regime I (coupled sandbox).
     #[serde(default)]
     pub projection_regime_flag: u32,
 }
@@ -249,10 +411,13 @@ impl HorizonLedger {
     }
 
     /// Set the read-only UIIPM projection metadata; `theta` is clamped to
-    /// `[0, pi/2]` and the regime flag to `{0, 1, 2}`.
+    /// `[0, pi/2]` (non-finite input is ignored) and the regime flag to
+    /// `{0, 1}` (0 = Regime II autonomous, 1 = Regime I coupled).
     pub fn set_projection(&mut self, theta_rad: f32, regime_flag: u32) {
-        self.stinespring_theta_rad = theta_rad.clamp(0.0, std::f32::consts::FRAC_PI_2);
-        self.projection_regime_flag = regime_flag.min(2);
+        if theta_rad.is_finite() {
+            self.stinespring_theta_rad = theta_rad.clamp(0.0, std::f32::consts::FRAC_PI_2);
+        }
+        self.projection_regime_flag = regime_flag.min(1);
     }
 
     /// True at the pure-dark lock `theta = pi/2` (`eta_A = 0`, zero visible emission).

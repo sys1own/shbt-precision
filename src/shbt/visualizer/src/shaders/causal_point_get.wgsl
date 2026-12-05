@@ -337,8 +337,28 @@ struct SandboxGetParams {
     box_size: f32,             // comoving Mpc/h
     // UIIPM read-only projection metadata (same offsets as the former pads):
     stinespring_theta_rad: f32, // theta in [0, pi/2]; theta_0 = asin(sqrt(23/33)) visible / Channel A
-    projection_regime_flag: u32, // 0 base tier, 1 Regime I, 2 Regime II
+    projection_regime_flag: u32, // 0 = Regime II (autonomous), 1 = Regime I (coupled)
 };
+
+// UIIPM Stinespring visible-channel gain eta_A / (10/33), eta_A = cos^2(theta).
+// Snapped to exactly 1.0 within one f32 ulp of the canonical lock
+// theta_0 = asin(sqrt(23/33)) = 0.98785499 and exactly 0.0 at pi/2.
+// It scales only the visible-sector Landauer stabilization of baryonic
+// particles; the entropy budget R_entropy = N_limit - C_get, its decay rate,
+// the admissibility test and the de Sitter freeze never read it, and the
+// regime flag is read-only metadata that never enters the budget path.
+const UIIPM_THETA_0: f32 = 0.98785499;
+const UIIPM_ETA_A_CANON: f32 = 0.30303030;   // 10/33
+fn uiipm_vis_gain(theta: f32) -> f32 {
+    if (abs(theta - UIIPM_THETA_0) < 2.0e-7) {
+        return 1.0;
+    }
+    if (theta >= 1.5707963) {
+        return 0.0;
+    }
+    let c = cos(clamp(theta, 0.0, 1.5707963));
+    return clamp(c * c / UIIPM_ETA_A_CANON, 0.0, 4.0);
+}
 
 // Mirrors the 48-byte CausalObserver record shared with
 // causal_cone_render.wgsl / causal_sphere_render.wgsl.
@@ -407,7 +427,10 @@ fn cs_sandbox_get(@builtin(global_invocation_id) global_id: vec3<u32>) {
             // Pure first-principles boundary invariants govern trajectory evolution.
             let v_proj = dot(p.velocity, dir);
             let gamma_obs: f32 = 5.068e-24;
-            let stabilization = -gamma_obs * v_proj * dir;
+            // UIIPM: visible (baryon, channel 0) Landauer dissipation follows
+            // eta_A / (10/33); dark-channel particles are unaffected.
+            let vis_gain = select(1.0, uiipm_vis_gain(sandbox_params.stinespring_theta_rad), p.channel == 0u);
+            let stabilization = -gamma_obs * vis_gain * v_proj * dir;
             a_get = a_get + entropic_pull + a_disp + stabilization;
         }
     }

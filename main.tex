@@ -1,5 +1,6 @@
 \documentclass[11pt,letterpaper]{article}
 \usepackage[T1]{fontenc}
+\usepackage{upquote}
 \usepackage{lmodern}
 \usepackage{microtype}
 \usepackage[letterpaper,margin=1in]{geometry}
@@ -125,7 +126,7 @@ In this work, we present SHBT as a unified, boundary-first architecture bridging
 (iv) \emph{Causal Point Mechanics:} observer past-light-cone sampling and deterministic history crystallization constrained by finite local entropy budgets; and
 (v) \emph{Laboratory Calorimetry:} an independently falsifiable address-scaled Landauer heat slope of $k_BT\ln2$ per address bit at sub-$10\,\mathrm{mK}$ temperatures.
 
-Primordial perturbations retain $r=0.0032$, $n_t=-0.0004$, and single-clock Suyama--Johnston saturation $\tau_{\mathrm{NL}}=0.000324$. At nucleosynthesis ($z=10^9$), active loading is suppressed relative to radiation expansion by $7.42\times10^{-27}$, recovering standard thermal BBN without slow-roll inflaton potentials or reheating fields. Numerical crosswalks, MCMC joint-likelihood statistics ($\chi^2/\nu=1.004$, $\Delta\mathrm{BIC}=-14.22$), and machine-readable verification ledgers confirm quantitative closure across all sectors.  A closing layer, Universal Invariant Information Projection Mechanics (UIIPM, Section~\ref{sec:uiipm}), proves that the projection machinery itself is substrate-invariant: the Stinespring angle $\vartheta\in[0,\pi/2]$ interpolates between the canonical visible lock $\vartheta_0=\arcsin\sqrt{23/33}$ and pure-dark modular execution at $\vartheta=\pi/2$, parent compute vanishes exactly under Regime~II pinch-off, and the sub-$10\,\mathrm{mK}$ calorimetric falsification criterion is preserved.
+Primordial perturbations retain $r=0.0032$, $n_t=-0.0004$, and single-clock Suyama--Johnston saturation $\tau_{\mathrm{NL}}=0.000324$. At nucleosynthesis ($z=10^9$), active loading is suppressed relative to radiation expansion by $7.42\times10^{-27}$, recovering standard thermal BBN without slow-roll inflaton potentials or reheating fields. Numerical crosswalks, MCMC joint-likelihood statistics ($\chi^2/\nu=1.004$, $\Delta\mathrm{BIC}=-14.22$), and machine-readable verification ledgers confirm quantitative closure across all sectors.  A closing layer, Universal Invariant Information Projection Mechanics (UIIPM, Section~\ref{sec:uiipm}), proves that the projection machinery itself is substrate-invariant: the Stinespring angle $\vartheta\in[0,\pi/2]$ interpolates between the canonical visible lock $\vartheta_0=\arcsin\,\sqrt{23/33}$ and pure-dark modular execution at $\vartheta=\pi/2$, parent compute vanishes exactly under Regime~II pinch-off, and the sub-$10\,\mathrm{mK}$ calorimetric falsification criterion is preserved.
 \end{abstract}
 
 \section{Introduction}
@@ -3853,7 +3854,7 @@ inducing orthogonal visible and purifying dark channel weights
 \eta_A(\vartheta) + \eta_D(\vartheta) = 1,
 \label{eq:uiipm-stinespring-weights}
 \end{equation}
-with canonical baryonic/cosmological lock $\vartheta_0 = \arcsin\sqrt{23/33}
+with canonical baryonic/cosmological lock $\vartheta_0 = \arcsin\,\sqrt{23/33}
 \approx 0.987854988141\,\mathrm{rad}$ ($\eta_A = 10/33$, $\eta_D = 23/33$) and pure-dark
 holonomic lock $\vartheta_{\mathrm{dark}} = \pi/2$ ($\eta_A = 0$, $\eta_D = 1$);
 \item internal observer dynamics generated on the local hyperfinite Type~$\mathrm{III}_1$
@@ -4097,7 +4098,7 @@ Any claimed $O(1)$ global egress across $k \ge 2$ boundaries contradicts
 $\|S_{k,k+1}\|_{\mathrm{op}} = 0$ and requires a funded Regime~I open conduit.
 \item \emph{Preservation of Sub-10~mK Calorimetric Falsifiability:} Because laboratory
 cryogenic calorimeters couple exclusively to the visible gauge stress-energy tensor
-at $\vartheta_0 = \arcsin\sqrt{23/33}$ ($\eta_A = 10/33 > 0$), every existing SHBT
+at $\vartheta_0 = \arcsin\,\sqrt{23/33}$ ($\eta_A = 10/33 > 0$), every existing SHBT
 calorimetric falsification criterion---address-scaled visible Landauer dissipation
 ($E_L(10\,\mathrm{mK}) = k_B(10\,\mathrm{mK})\ln 2 \approx 9.5699 \times 10^{-26}\,\mathrm{J/bit}$)
 and the sharp non-perturbative local capacity ceiling $C_{\mathrm{local}} = 6\,\mathrm{bit}$---remains
@@ -7992,6 +7993,34 @@ WebGPU compute, reduction, and volumetric rendering pipeline operating strictly 
     \item \pyvar{nbody_pm.wgsl}: Symplectic Martel--Shapiro supercomoving Kick-Drift-Kick (KDK) leapfrog integrator for $2^{18}$ particles with conformal coupling $A(a) = \frac{3}{2}\Omega_{m,0} a (1 - \frac{10}{33}f_{\mathrm{load}}^{\mathrm{cosmo}})$.
     \item \pyvar{holographic_post.wgsl}: Multi-plane gravitational lensing ($z_m \in \{0.5, 1.2, 2.2, 3.5\}$), Shapiro delay, three-band boundary dispersion, and luminance-preserving ACES tonemapping.
 \end{enumerate}
+The UIIPM Stinespring projection of Section~\ref{sec:uiipm} is wired end-to-end through the
+Tier-2 engine (Tables~\ref{tab:uiipm-master-crosswalk} and~\ref{tab:code-availability}).
+\pyvar{dual_channel_render.wgsl} receives the Stinespring angle $\vartheta$ and the
+regime flag through a 16-byte-aligned uniform row of \pyvar{CameraParams}
+(layout fixed by compile-time size assertions in \pyvar{src/shbt/visualizer/src/lib.rs}) and
+modulates the channels by
+$\texttt{vis\_scale}=\eta_A(\vartheta)/(10/33)=\cos^2\vartheta/(10/33)$ and
+$\texttt{dark\_scale}=\eta_D(\vartheta)/(23/33)=\sin^2\vartheta/(23/33)$.
+Both factors equal $1$ exactly at the canonical lock
+$\vartheta_0=\arcsin\,\sqrt{23/33}\approx0.987855$ (the engine default; regime flag $0$ is
+Regime~II), so every pre-UIIPM frame is reproduced bit-for-bit; at the pure-dark lock
+$\vartheta=\pi/2$ the visible channel $\mathcal A$ is identically $0$ (including the
+tether and tracer passes), while the dark channel $\mathcal B$ is drawn in a bounded
+electric-violet radiance.  \pyvar{causal_point_get.wgsl} consumes the same angle and regime
+for its visible-gain term but never alters $R_{\mathrm{entropy}}$ or $R_{\mathrm{adm}}$.
+The WASM exports \pyvar{set_stinespring_theta}, \pyvar{set_pure_dark_lock},
+\pyvar{set_projection_regime}, and \pyvar{projection_audit_summary} drive the browser
+controls (a $\vartheta$ slider, the Pure-Dark Lock checkbox, and the regime selector, all
+placed in the control card so that they never overlap the HUD), while
+\pyvar{HudMetrics} and \pyvar{hud_json} publish $\vartheta$, $\eta_A:\eta_D$ (displayed as
+$10/33:23/33$ at $\vartheta_0$ and $0:1$ at $\pi/2$), the regime, the projection-fault mask with
+the 12/12 gate count, and $P_{\mathrm{vis}}$ in the \texttt{\#hud-\allowbreak telemetry-\allowbreak overlay} elements
+\texttt{\#hud-\allowbreak stinespring-\allowbreak theta-\allowbreak val}, \texttt{\#hud-\allowbreak stinespring-\allowbreak split-\allowbreak val},
+\texttt{\#hud-\allowbreak uiipm-\allowbreak regime-\allowbreak val}, and \texttt{\#hud-\allowbreak uiipm-\allowbreak fault-\allowbreak val}.  The Scientific Telemetry
+Dock adds a UIIPM tab showing the live Stinespring split, the flat-KZ clock, and the dual CRT
+moduli.  Automated recording disables the optional seed-glitch effect so that no
+non-physical sparks enter the archived frames.
+
 Overlaid on the WebGPU canvas is the Canvas2D Scientific Telemetry Dock (\pyvar{visualizer/telemetry_dock.js}), providing real-time multi-tab quantitative telemetry ($P_m(k)$ vs MPFR reference, halo mass function $dn/d\ln M$, growth rate $f\sigma_8(z)$, WHIM phase space, T-Web volume fractions, and Landauer debt ledger) alongside interactive research tools: 3D Raycast Object Inspector (Click-to-Inspect), 2D Slab Tomography Slicer (\shellcmd{S}), Real-Space vs Redshift-Space Distortions vs 2LPT (\shellcmd{R}), BAO Sound Horizon Caliper (\shellcmd{M}), Split-screen SHBT vs $\Lambda$CDM comparison (\shellcmd{V}), Telemetry Dock toggle (\shellcmd{P}), Render Mode cycling (\shellcmd{W}), Causal Lifecycle toggle (\shellcmd{C}), and quantitative CSV/JSON data export (\shellcmd{E}).
 Double-buffered GPU storage binds $2^{18}$ particles in 32-byte records ($8\,\mathrm{MB}$ particle memory, total WASM footprint strictly under $256\,\mathrm{MB}$), gated at $60$ FPS by the browser presentation clock, while the native test harness executes identical shader kernels for automated CI verification.
 
@@ -9085,8 +9114,10 @@ Collapsed trispectrum & \(\tau_{\mathrm{NL}}=0.000324\) & Eq.~\eqref{eq:shbt-suy
 Address-scaled Landauer slope & \(\alpha=6.6990\,\mathrm{zJ/bit}\) & Eq.~\eqref{eq:calorimetry-alpha-targets} \\
 \bottomrule
 \end{tabularx}
-\caption{Reconciled precision-cosmology master verification ledger
-(Table~17 data product) for the canonical branch \((26,8,312)\).}
+\caption{Reconciled precision-cosmology master verification ledger for the
+canonical branch \((26,8,312)\); the equation-to-code and data-product
+companions are Tables~\ref{tab:master-code-traceability-28}
+and~\ref{tab:master-data-traceability-29}.}
 \label{tab:master-verification-table-17}
 \end{table}
 
@@ -9100,7 +9131,8 @@ and serialized record to agree simultaneously.
 \begingroup
 \scriptsize
 \begin{longtable}{@{}L{0.20\linewidth}L{0.24\linewidth}L{0.24\linewidth}L{0.21\linewidth}@{}}
-\caption{Code and equation traceability matrix (Table~28 verification ledger).}
+\caption{Code and equation traceability matrix, companion to the master ledger of
+Table~\ref{tab:master-verification-table-17}.}
 \label{tab:master-code-traceability-28}\\
 \toprule
 Paper identity & Python or Rust module & Principal accessor & Serialized record \\
@@ -9174,8 +9206,8 @@ Generated artifact & Required columns or nested records & Paper-level observable
 \pyvar{data/telemetry.bin} & 128-byte SHBT-MMIO header; 256-point $T(k,z)$ and $P_m(k,z)$ grids; 128-byte \pyvar{SeedDefectRecord} entries & two-tier visualizer telemetry contract (Sec.~\ref{sec:boundary-visualizer}) \\
 \bottomrule
 \end{tabularx}
-\caption{Generated data-product traceability matrix (Table~29 verification
-ledger).}
+\caption{Generated data-product traceability matrix, companion to
+Table~\ref{tab:master-code-traceability-28}.}
 \label{tab:master-data-traceability-29}
 \end{table}
 
@@ -9200,7 +9232,7 @@ not a derived constant.
 
 \begingroup
 \scriptsize
-\begin{longtable}{@{}L{0.15\linewidth}L{0.30\linewidth}L{0.19\linewidth}L{0.18\linewidth}L{0.06\linewidth}@{}}
+\begin{longtable}{@{}L{0.12\linewidth}L{0.26\linewidth}L{0.26\linewidth}L{0.19\linewidth}L{0.05\linewidth}@{}}
 \caption{UIIPM master crosswalk: observable, exact value, Rust accessor,
 \pyvar{universal_projection_audit} key, and invariant gate.}
 \label{tab:uiipm-master-crosswalk}\\
@@ -9246,6 +9278,9 @@ Tables~\ref{tab:uiipm-nogo-ledger} and~\ref{tab:uiipm-reconciliation}
 \subsection{Implementation Availability and Reproduction Contract}
 
 The reference implementation, test suites, and simulation pipelines for SHBT and precision cosmology are archived and publicly available in the GitHub repository under release \texttt{v1.0.0} (\url{https://github.com/sys1own/shbt-precision/releases/tag/v1.0.0}).
+The UIIPM modules, the wired visualizer controls, and the regenerated artifacts described in this
+manuscript are part of the current \texttt{main} branch archive, which supersedes the tagged
+\texttt{v1.0.0} snapshot; both are reproduced by the commands below.
 Archival reproduction and end-to-end verification of all paper-level theorems, invariants, and numerical tables are executed via the standard verification commands:
 \begin{center}
 \begin{verbatim}
@@ -9314,7 +9349,7 @@ Software interface & Physical role and principal accessors \\
 \texttt{UniversalProjectionAuditReport} & PyO3 record returned by \pyvar{ShbtSimulator.run_universal_projection_audit()} and serialized as \pyvar{result.json:universal_projection_audit} \\
 \texttt{ProjectionAuditCAbi} & 80-byte \texttt{\#[repr(C)]} record returned by \pyvar{shbt_projection_audit_c_abi} \\
 \pyvar{scripts/verify_cosmology.py} & Seed-coupling audit ($\alpha_{\mathrm{seed}}$), $\eta_B$ evaluation, and 60 FPS frame-budget benchmark \\
-\pyvar{visualizer/index.html} & browser harness: horizon HUD, capacity gauge, seed ledger, Landauer monitor, timeline scrub, speed and channel controls \\
+\pyvar{visualizer/index.html} & browser harness: horizon HUD, capacity gauge, seed ledger, Landauer monitor, timeline scrub, speed and channel controls ; UIIPM controls (\pyvar{\#slider-theta}, \pyvar{\#pure-dark-lock}, \pyvar{\#select-regime}) and the four UIIPM HUD readouts\\
 \end{longtable}
 \endgroup
 
@@ -9323,13 +9358,13 @@ Software interface & Physical role and principal accessors \\
 
 The complete numerical data products, foundation audits, and cosmological observable
 catalogs supporting this study are archived and canonically serialized under official
-release \texttt{v1.0.0} in \pyvar{result.json} and the binary telemetry buffer \pyvar{data/telemetry.bin}.
+release \texttt{v1.0.0} (extended by the current \texttt{main} archive for the UIIPM records) in \pyvar{result.json} and the binary telemetry buffer \pyvar{data/telemetry.bin}.
 The primary serialization artifact \pyvar{result.json} encapsulates the unified machine-readable
-foundation summary and precision-cosmology report generated via \pyvar{shbt_simulate.py --mode all}.
+foundation summary and precision-cosmology report generated via \shellcmd{shbt_simulate.py --mode all}.
 
 The foundation audit records full algebraic and geometric closure across the canonical
 branch \((26,8,312)\), confirming
-\pyvar{framing_defect (delta_fr)=0.0}, \pyvar{modular_invariant=true},
+\shellcmd{framing_defect (delta_fr) = 0.0}, \pyvar{modular_invariant=true},
 \pyvar{zero_energy_locked=true}, \pyvar{projection_dimension_26_to_4=true},
 \pyvar{stress_energy_preserved=true}, \pyvar{projection_all_passed=true}, and
 \pyvar{memory_all_passed=true}.
@@ -9434,7 +9469,7 @@ Precision summary, Table~\ref{tab:precision-summary-audit} &
 Foundation coverage & \pyvar{foundation_audit} &
 \pyvar{available}, \pyvar{method}, \pyvar{status}; verified under \pyvar{foundation_audit}.\\
 Canonical foundation summary & \pyvar{foundation_summary} &
-\pyvar{branch}, \pyvar{framing_defect (delta_fr)},
+\pyvar{branch}, \shellcmd{framing_defect (delta_fr)},
 \pyvar{modular_invariant}, \pyvar{zero_energy_locked},
 \pyvar{eta_b}, \pyvar{stress_energy_preserved},
 \pyvar{metric_slices}, \pyvar{history_entries},
@@ -9444,15 +9479,15 @@ Canonical foundation summary & \pyvar{foundation_summary} &
 
 The \pyvar{neutrino_hierarchy} and \pyvar{flavor_mixing} records in \pyvar{result.json} serialize the exact first-principles Verlinde-SVD neutrino mass eigenstates and cosmological sums ($\Sigma_\nu^{\text{NH}} = 61.965396\text{ meV}$, $\Sigma_\nu^{\text{IH}} = 103.723086\text{ meV}$) anchored to the renormalized $D_5$ cell floor $m_{\nu,1} = 2.829631 \times 10^{-3}\text{ eV}$. The \pyvar{zero_parameter_closure} record in \pyvar{result.json} serializes the complete $k_{\text{SHBT}} = 0$ analytical background and primordial perturbation parameter vector $\theta_{k_{\text{SHBT}}=0} = (67.36, 0.022370, 0.119534, 3.04542, 0.96484, 0.05461, 0.05801)$, confirming $\Delta\chi^2 = 0.038$ and $\Delta\text{AIC} = -13.96$ relative to the 7-parameter MCMC reference fit.
 
-All microscopic pairing matrices, Stinespring threshold projections ($\alpha_{\text{GUT}} = 104/4163$, $\Delta_i$), SHBT-loaded 2LPT growth factors, acoustic drag decoupling metrics ($z_{\text{drag}} = 1059.940$, $z_{\text{dec}} = 137.0$), and 7~mK Landauer calorimetry audits are deterministically verified by the unified execution harness \pyvar{shbt_simulate.py --mode all --output result.json}. Full bidirectional traceability is thus established between the mathematical theorems, the Rust and Python computational cores, and the serialized verification ledgers.
+All microscopic pairing matrices, Stinespring threshold projections ($\alpha_{\text{GUT}} = 104/4163$, $\Delta_i$), SHBT-loaded 2LPT growth factors, acoustic drag decoupling metrics ($z_{\text{drag}} = 1059.940$, $z_{\text{dec}} = 137.0$), and 7~mK Landauer calorimetry audits are deterministically verified by the unified execution harness \shellcmd{shbt_simulate.py --mode all --output result.json}. Full bidirectional traceability is thus established between the mathematical theorems, the Rust and Python computational cores, and the serialized verification ledgers.
 
 \subsection{Foundation Interfaces and Reproduction Commands}
 
 \begingroup
 \setlength{\rightskip}{0pt plus 3em}
 The canonical foundation call is
-\pyvar{report = shbt_simulator.ShbtSimulator().run_full_audit()}, followed by
-\pyvar{audit = report.to_dict()}; the UIIPM audit is obtained with \pyvar{ShbtSimulator().run_universal_projection_audit().to_dict()} and appears as \pyvar{audit['universal_projection_audit']} in the full report.  The boundary branch and ledger accessors are
+\shellcmd{report = shbt_simulator.ShbtSimulator().run_full_audit()}, followed by
+\shellcmd{audit = report.to_dict()}; the UIIPM audit is obtained with \shellcmd{ShbtSimulator().run_universal_projection_audit().to_dict()} and appears as \shellcmd{audit['universal_projection_audit']} in the full report.  The boundary branch and ledger accessors are
 \pyvar{StaticBoundary.benchmark_branch}, \pyvar{StaticBoundary.lepton_level},
 \pyvar{StaticBoundary.quark_level}, \pyvar{StaticBoundary.parent_level},
 \pyvar{StaticBoundary.i_l_star}, \pyvar{StaticBoundary.i_q_star},
@@ -9464,12 +9499,12 @@ The visible-block constants are \pyvar{CHARGE_EMBEDDING} and
 \pyvar{StaticBoundary.build_su2_visible_block()},
 \pyvar{StaticBoundary.build_su3_visible_block()},
 \pyvar{StaticBoundary.s_boundary}, \pyvar{StaticBoundary.t_boundary}, and
-\pyvar{StaticBoundary.evaluate_z_boundary_py(tau_re, tau_im)}.
+\shellcmd{StaticBoundary.evaluate_z_boundary_py(tau_re, tau_im)}.
 The microscopic dark-sector interface adds
 \pyvar{StaticBoundary.dark_primary_modules},
 \pyvar{StaticBoundary.build_dark_weil_factors()},
 \pyvar{StaticBoundary.s_dark}, \pyvar{StaticBoundary.t_dark},
-\pyvar{StaticBoundary.evaluate_z_dark_py(tau_re, tau_im)},
+\shellcmd{StaticBoundary.evaluate_z_dark_py(tau_re, tau_im)},
 \pyvar{StaticBoundary.rg_alpha_trajectory(tau)}, and
 \pyvar{StaticBoundary.to_c_abi()}.  The C-compatible record is
 \pyvar{StaticBoundaryCAbi}; its field order and exact invariants are fixed in
@@ -9495,14 +9530,14 @@ The foundation report getters are \pyvar{report.branch},
 \pyvar{report.projection_dimension_26_to_4}, \pyvar{report.eta_b},
 \pyvar{report.stress_energy_preserved}, and
 \pyvar{report.memory_all_passed}.  The boundary dictionary is
-\pyvar{audit['boundary_report']} with keys
+\shellcmd{audit['boundary_report']} with keys
 \pyvar{modular_S_commutator}, \pyvar{modular_T_commutator},
 \pyvar{loading_normalized}, \pyvar{entanglement_density_normalized},
 \pyvar{modular_invariant}, \pyvar{integral_spin_closure}, and
 \pyvar{all_passed}.  The projection dictionary
-\pyvar{audit['projection_report']} contains \pyvar{slice_count},
+\shellcmd{audit['projection_report']} contains \pyvar{slice_count},
 \pyvar{projector_rank}, \pyvar{symmetric}, \pyvar{trace_normalized}, and
-\pyvar{positive_definite}; the slice list is \pyvar{audit['metric_slices']}.
+\pyvar{positive_definite}; the slice list is \shellcmd{audit['metric_slices']}.
 
 The baryogenesis record exposes
 \pyvar{BaryogenesisIdentity.sphaleron_coefficient},
@@ -9513,11 +9548,11 @@ The baryogenesis record exposes
 \pyvar{BaryogenesisIdentity.modular_restoration_scale_gev}, and
 \pyvar{BaryogenesisIdentity.heavy_neutrino_to_planck_ratio}, and
 \pyvar{BaryogenesisIdentity.eta_b}.  The corresponding dictionary is
-\pyvar{audit['baryogenesis_identity']}.  Active charge decoupling and profiling
+\shellcmd{audit['baryogenesis_identity']}.  Active charge decoupling and profiling
 use \pyvar{BaryogenesisOptimizer.cpu_cycle_weight()},
 \pyvar{BaryogenesisOptimizer.derender_antibaryon_charges()}, and
 \pyvar{BaryogenesisOptimizer.run_benchmark(particle_count)}; the comparison is
-\pyvar{audit['benchmark_delta']}.  Its \pyvar{BenchmarkDelta} keys are
+\shellcmd{audit['benchmark_delta']}.  Its \pyvar{BenchmarkDelta} keys are
 \pyvar{standard}, \pyvar{optimized}, \pyvar{cpu_cycle_delta},
 \pyvar{operation_delta}, \pyvar{memory_delta_bytes},
 \pyvar{elapsed_delta_s}, \pyvar{cpu_cycle_reduction_fraction},
@@ -9530,10 +9565,10 @@ expose \pyvar{field_name}, \pyvar{particle_count}, \pyvar{cpu_cycle_weight},
 The observer interface uses \pyvar{CausalPoint.build_past_light_cone()},
 \pyvar{CausalPoint.compute_property_packets()}, and
 \pyvar{CausalPoint.crystallize_history()}.  Its dictionary
-\pyvar{audit['memory_report']} exposes \pyvar{local_available_bits},
+\shellcmd{audit['memory_report']} exposes \pyvar{local_available_bits},
 \pyvar{hidden_bits}, \pyvar{entropy_limit_bits},
 \pyvar{past_light_cone_samples}, and \pyvar{property_packets}; crystallized
-records are returned in \pyvar{audit['history_entries']}.  GET requests retain
+records are returned in \shellcmd{audit['history_entries']}.  GET requests retain
 the exact fields \pyvar{observable_name}, \pyvar{amplitude}, \pyvar{c_vis}, and
 \pyvar{c_dark}.
 
@@ -9581,7 +9616,7 @@ subrecord preserves \pyvar{rho_DM_kg_m3}, \pyvar{Omega_DM},
 Implementation profiling is intentionally separated from the theoretical
 tables.  The normalized output of
 \pyvar{BaryogenesisOptimizer.run_benchmark(particle_count)} stored in
-\pyvar{audit['benchmark_delta']} is
+\shellcmd{audit['benchmark_delta']} is
 \begin{center}
 \scriptsize
 \begin{tabular}{@{}L{0.25\linewidth}ccc@{}}
@@ -9670,7 +9705,7 @@ chain without altering any link.  For every substrate tier $k\ge0$ and every
 Stinespring angle $\vartheta\in[0,\pi/2]$, a rendered boundary
 $\mathfrak{B}^{(k)}$ that satisfies the chain above is mapped by the projection
 functor $\mathcal{P}$ to an observationally identical bulk
-(Theorem~\ref{thm:uiipm-01}); at $\vartheta_0=\arcsin\sqrt{23/33}$ the visible
+(Theorem~\ref{thm:uiipm-01}); at $\vartheta_0=\arcsin\,\sqrt{23/33}$ the visible
 Landauer slope and the $C_{\mathrm{local}}=6$ bit ceiling remain falsifiable
 (Theorem~\ref{thm:uiipm-05}), whereas at $\vartheta=\pi/2$ the same boundary algebra
 executes with zero internal dissipation.  The corresponding code and data
@@ -10951,7 +10986,7 @@ $\eta_A(\vartheta) = \cos^2\vartheta > 0$, forcing $\Delta S_{\mathrm{vis}} > 0$
 irreversible address reset and strictly positive calorimetric heat $\Delta Q_{\mathrm{vis}} > 0$.
 Under symplectic phonon shunting into the dark ledger, the visible sensible dissipation
 conductance scales quadratically as $S(\vartheta) = [\eta_A(\vartheta)/(\eta_A+\eta_D)]^2
-= \cos^4\vartheta$ ($100/1089$ at $\vartheta_0 = \arcsin\sqrt{23/33}$), vanishing identically
+= \cos^4\vartheta$ ($100/1089$ at $\vartheta_0 = \arcsin\,\sqrt{23/33}$), vanishing identically
 in the limit $\vartheta \to \pi/2$.
 
 \emph{Step 3 (Pure-Dark Modular Execution at $\vartheta = \pi/2$).}
@@ -11179,7 +11214,7 @@ disconnection and triggering Theorem~\ref{thm:uiipm-04}'s Regime~I interface com
 Any terrestrial cryogenic calorimeter at $T < 10\,\mathrm{mK}$ consists of baryonic matter
 and electromagnetic sensors projecting onto the visible gauge factor
 $\widehat{\mathfrak{su}}(2)_{26} \times \widehat{\mathfrak{su}}(3)_8$ at the canonical lock
-$\vartheta_0 = \arcsin\sqrt{23/33}$, where $\eta_A(\vartheta_0) = 10/33 > 0$. By
+$\vartheta_0 = \arcsin\,\sqrt{23/33}$, where $\eta_A(\vartheta_0) = 10/33 > 0$. By
 Theorem~\ref{thm:uiipm-02}, irreversible visible pointer resets in such an apparatus
 necessarily obey Eq.~\eqref{eq:appG-reeb-wolf} with positive Landauer slope proportional to
 $k_B T \ln 2$ ($9.5699 \times 10^{-26}\,\mathrm{J/bit}$ at $10\,\mathrm{mK}$) and saturate
@@ -11236,7 +11271,7 @@ Audit & Apparent tension & Resolution \\
 2 & single-bath de Sitter freeze at $z\to-1$ versus bipartite horizon steady state & single-bath visible Causal Points freeze unconditionally; the pinched bipartite algebra needs $\beta_{\mathrm{defect}}>\beta_{\mathrm{GH}}$ and, on one finite screen with $E_{\mathrm{GH}}^{\mathrm{screen}}\approx6.9607\times10^{69}\,\mathrm{J}$, depletes in $\tau_{\mathrm{depl}}\approx6.3517\times10^{36}\,\mathrm{yr}$ \\
 3 & sub-$10\,\mathrm{mK}$ Landauer falsification versus zero internal dark dissipation & heat requires both irreversible erasure and $\eta_A(\vartheta)>0$; at $\vartheta_0$ ($\eta_A=10/33$, $C_{\mathrm{local}}=6$ bit) the visible slope is preserved, while $\vartheta=\pi/2$ gives $Q_{\mathrm{internal}}^{\mathrm{dark}}\equiv0$ \\
 4 & visible $3\times3$ lattice versus $2{,}901{,}360$ dark primaries and genus lift & UV and IR resolutions of one hierarchy: tracing the dark modules into the visible quotient yields $(\rho_B,\rho_E)$ on $\mathcal C$, and $\mathcal G_\infty$ reduces to the fixed-genus kernel of Eq.~\eqref{eq:observer-succession-kernel} at fixed $g$ \\
-5 & Type $\mathrm{III}_1$ versus Type $\mathrm{II}_1$; shorthand rational values & the dressed crossed product is Type~$\mathrm{II}_1$ with $dS_{\mathrm{vN}}/dt\equiv0$; conductor ring $\{2,3,5,7,11,157\}$ ($\sum e_i=1{,}450{,}681$) and primary lift $\{16,3,5,7,11,157\}$ ($\sum\tilde e_i=8{,}704{,}081$) are audited separately; bare ratio $1197103/4352040\approx0.275067$ is distinct from $\Omega_{\mathrm{DM},0}=0.260000$; $\vartheta_0=0.987854988141\,\mathrm{rad}$ replaces the rounded six-digit summary of $\arcsin\sqrt{23/33}$ \\
+5 & Type $\mathrm{III}_1$ versus Type $\mathrm{II}_1$; shorthand rational values & the dressed crossed product is Type~$\mathrm{II}_1$ with $dS_{\mathrm{vN}}/dt\equiv0$; conductor ring $\{2,3,5,7,11,157\}$ ($\sum e_i=1{,}450{,}681$) and primary lift $\{16,3,5,7,11,157\}$ ($\sum\tilde e_i=8{,}704{,}081$) are audited separately; bare ratio $1197103/4352040\approx0.275067$ is distinct from $\Omega_{\mathrm{DM},0}=0.260000$; $\vartheta_0=0.987854988141\,\mathrm{rad}$ replaces the rounded six-digit summary of $\arcsin\,\sqrt{23/33}$ \\
 6 & hereditary threshold versus local register ceiling & $\Phi_{\mathrm{MERA}}\ge64.0$ bits protects irreducible sapient subgraphs, while $C_{\mathrm{local}}=6$ bit ($2^6=64$ microstates) bounds a single-address record \\
 \bottomrule
 \end{tabular}

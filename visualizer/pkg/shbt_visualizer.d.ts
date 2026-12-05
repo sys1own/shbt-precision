@@ -111,6 +111,11 @@ export class ShbtWebGpuEngine {
 */
   set_glitch_enabled(enabled: boolean): void;
 /**
+* Pure-Dark lock: `true` -> theta = pi/2, `false` -> theta_0 = 0.98785499.
+* @param {boolean} lock
+*/
+  set_pure_dark_lock(lock: boolean): void;
+/**
 * Advance one offline deterministic integration frame per Theorem 15:
 * Delta a = (a_end - a_start) / 5400 (for 90 s @ 60 FPS).
 * Supercomoving conformal time step Delta tau = Delta a / (a_{1/2}^{3/2} * H(a_{1/2})/H_0).
@@ -158,11 +163,30 @@ export class ShbtWebGpuEngine {
 */
   clear_camera_override(): void;
 /**
+* UIIPM regime selector: 0 = Regime II (Autonomous), 1 = Regime I (Coupled).
+* @param {number} regime
+*/
+  set_projection_regime(regime: number): void;
+/**
+* Stinespring angle control `theta in [0, pi/2]` (clamped; NaN/Inf ignored).
+* @param {number} theta_rad
+*/
+  set_stinespring_theta(theta_rad: number): void;
+/**
 * Continuous torus-unwrap transition, 0.0 = comoving bulk,
 * 1.0 = flat boundary CFT torus [0, 2pi)^2.
 * @param {number} value
 */
   set_unwrap_transition(value: number): void;
+/**
+* UIIPM read-only projection metadata: Stinespring angle
+* `theta in [0, pi/2]` (clamped) and cobordism regime flag
+* (0 base, 1 Regime I, 2 Regime II).  Streams into the sandbox GET
+* uniform without altering any existing shader behavior.
+* @param {number} theta_rad
+* @param {number} regime_flag
+*/
+  set_projection_channel(theta_rad: number, regime_flag: number): void;
 /**
 * Write one 128-byte SHBT-MMIO telemetry frame into the GPU uniform
 * region and refresh the engine timeline.
@@ -186,6 +210,11 @@ export class ShbtWebGpuEngine {
 * @returns {number}
 */
   get_current_scale_factor(): number;
+/**
+* UIIPM `ProjectionAuditCAbi` summary + live angle/regime as a JS object.
+* @returns {any}
+*/
+  projection_audit_summary(): any;
 /**
 * Clear density textures, potential grids, and seed defect buffers to pristine state.
 */
@@ -364,13 +393,30 @@ export class WasmShbtEngine {
 */
   get_hud_telemetry_json(): string;
 /**
+* Set the read-only Stinespring angle / regime metadata on the ledger.
+* @param {number} theta_rad
+* @param {number} regime_flag
+*/
+  set_projection_channel(theta_rad: number, regime_flag: number): void;
+/**
 * @returns {number}
 */
   get_particle_buffer_ptr(): number;
 /**
+* Zero-copy pointer to the 80-byte UIIPM `ProjectionAuditCAbi` summary.
+* @returns {number}
+*/
+  get_projection_audit_ptr(): number;
+/**
 * @returns {number}
 */
   get_seed_buffer_byte_len(): number;
+/**
+* `WasmShbtEngine::projection_audit_summary() -> JsValue` returning the
+* UIIPM summary as a JS object (wasm32 only).
+* @returns {any}
+*/
+  projection_audit_summary(): any;
 /**
 * @returns {number}
 */
@@ -379,6 +425,16 @@ export class WasmShbtEngine {
 * @returns {number}
 */
   get_particle_buffer_byte_len(): number;
+/**
+* @returns {number}
+*/
+  get_projection_audit_byte_len(): number;
+/**
+* JSON view of the UIIPM summary plus the read-only Stinespring angle
+* and cobordism-regime metadata carried by the `HorizonLedger`.
+* @returns {string}
+*/
+  projection_audit_summary_json(): string;
 /**
 * @returns {number}
 */
@@ -415,6 +471,7 @@ export interface InitOutput {
   readonly shbtwebgpuengine_load_particle_data: (a: number, b: number, c: number, d: number) => void;
   readonly shbtwebgpuengine_load_particles_binary: (a: number, b: number, c: number, d: number) => void;
   readonly shbtwebgpuengine_particle_count: (a: number) => number;
+  readonly shbtwebgpuengine_projection_audit_summary: (a: number) => number;
   readonly shbtwebgpuengine_render_frame: (a: number, b: number) => void;
   readonly shbtwebgpuengine_reset_deterministic: (a: number) => void;
   readonly shbtwebgpuengine_reset_telemetry: (a: number, b: number) => void;
@@ -428,9 +485,13 @@ export interface InitOutput {
   readonly shbtwebgpuengine_set_lensing_scale: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_playing: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_projection: (a: number, b: number) => void;
+  readonly shbtwebgpuengine_set_projection_channel: (a: number, b: number, c: number) => void;
+  readonly shbtwebgpuengine_set_projection_regime: (a: number, b: number) => void;
+  readonly shbtwebgpuengine_set_pure_dark_lock: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_redshift: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_simulation_controls: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
   readonly shbtwebgpuengine_set_speed: (a: number, b: number) => void;
+  readonly shbtwebgpuengine_set_stinespring_theta: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_unwrap_transition: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_viewport_mode: (a: number, b: number) => void;
   readonly shbtwebgpuengine_step_deterministic: (a: number, b: number) => void;
@@ -447,11 +508,16 @@ export interface InitOutput {
   readonly wasmshbtengine_get_hud_telemetry_json: (a: number, b: number) => void;
   readonly wasmshbtengine_get_particle_buffer_byte_len: (a: number) => number;
   readonly wasmshbtengine_get_particle_buffer_ptr: (a: number) => number;
+  readonly wasmshbtengine_get_projection_audit_byte_len: (a: number) => number;
+  readonly wasmshbtengine_get_projection_audit_ptr: (a: number) => number;
   readonly wasmshbtengine_get_seed_buffer_byte_len: (a: number) => number;
   readonly wasmshbtengine_get_seed_buffer_ptr: (a: number) => number;
   readonly wasmshbtengine_new: (a: number, b: number, c: number) => number;
   readonly wasmshbtengine_particle_count: (a: number) => number;
+  readonly wasmshbtengine_projection_audit_summary: (a: number) => number;
+  readonly wasmshbtengine_projection_audit_summary_json: (a: number, b: number) => void;
   readonly wasmshbtengine_seed_count: (a: number) => number;
+  readonly wasmshbtengine_set_projection_channel: (a: number, b: number, c: number) => void;
   readonly wasmshbtengine_update_epoch: (a: number, b: number) => void;
   readonly __wbg_get_visualizertelemetry_active_caustics: (a: number) => number;
   readonly __wbg_get_visualizertelemetry_max_einstein_radius: (a: number) => number;
@@ -480,12 +546,12 @@ export interface InitOutput {
   readonly __wbindgen_malloc: (a: number, b: number) => number;
   readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
   readonly __wbindgen_export_2: WebAssembly.Table;
-  readonly _dyn_core_608f92abc48d28da___ops__function__FnMut_______Output______as_wasm_bindgen_551d08d34b350dd1___closure__WasmClosure___describe__invoke___wgpu_ee9b15b627933c05___backend__webgpu__webgpu_sys__gen_GpuUncapturedErrorEvent__GpuUncapturedErrorEvent_____: (a: number, b: number, c: number) => void;
-  readonly _dyn_core_608f92abc48d28da___ops__function__FnMut_______Output______as_wasm_bindgen_551d08d34b350dd1___closure__WasmClosure___describe__invoke___wasm_bindgen_551d08d34b350dd1___JsValue_____: (a: number, b: number, c: number) => void;
+  readonly _dyn_core_7d5f0a2ba6a62c33___ops__function__FnMut_______Output______as_wasm_bindgen_4aee28936a69dba3___closure__WasmClosure___describe__invoke___wgpu_4938ca549f17859c___backend__webgpu__webgpu_sys__gen_GpuUncapturedErrorEvent__GpuUncapturedErrorEvent_____: (a: number, b: number, c: number) => void;
+  readonly _dyn_core_7d5f0a2ba6a62c33___ops__function__FnMut_______Output______as_wasm_bindgen_4aee28936a69dba3___closure__WasmClosure___describe__invoke___wasm_bindgen_4aee28936a69dba3___JsValue_____: (a: number, b: number, c: number) => void;
   readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
   readonly __wbindgen_free: (a: number, b: number, c: number) => void;
   readonly __wbindgen_exn_store: (a: number) => void;
-  readonly wasm_bindgen_551d08d34b350dd1___convert__closures__invoke2_mut___wasm_bindgen_551d08d34b350dd1___JsValue__wasm_bindgen_551d08d34b350dd1___JsValue_____: (a: number, b: number, c: number, d: number) => void;
+  readonly wasm_bindgen_4aee28936a69dba3___convert__closures__invoke2_mut___wasm_bindgen_4aee28936a69dba3___JsValue__wasm_bindgen_4aee28936a69dba3___JsValue_____: (a: number, b: number, c: number, d: number) => void;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;

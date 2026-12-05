@@ -7,7 +7,7 @@ export class ScientificTelemetryDock {
         this.ctx = this.canvas.getContext('2d');
         this.memory = wasmMemory;
         this.mmioOffset = mmioOffset;
-        this.activeTab = 0; // 0: All/Overview, 1: P_m(k), 2: HMF, 3: f*sigma_8, 4: WHIM, 5: T-Web, 6: Debt Ledger
+        this.activeTab = 0; // 0: All/Overview, 1: P_m(k), 2: HMF, 3: f*sigma_8, 4: WHIM, 5: T-Web, 6: Debt Ledger, 7: UIIPM
         this.tabs = [
             "Overview",
             "P_m(k)",
@@ -15,7 +15,8 @@ export class ScientificTelemetryDock {
             "f\u03C3_8(z)",
             "WHIM Phase",
             "T-Web",
-            "Debt Ledger"
+            "Debt Ledger",
+            "UIIPM"
         ];
         this.visible = true;
 
@@ -253,10 +254,86 @@ export class ScientificTelemetryDock {
             case 6: // Landauer Debt Ledger
                 this.renderDebtLedger(20, contentY, w - 40, contentH, debtGW, z);
                 break;
+            case 7: // UIIPM projection channel (Stinespring angle, KZ clock, CRT moduli)
+                this.renderUiipmPanel(20, contentY, w - 40, contentH, extraState);
+                break;
         }
 
         // 4. Research Tools Toolbar & Status Dock
         this.renderResearchToolsDock(20, h - 170, w - 40, 160, debtGW);
+    }
+
+    /**
+     * UIIPM tab: live Stinespring split, flat-KZ clock, dual CRT moduli and
+     * the projection-audit status, all read from the hud_json telemetry frame
+     * (fields stinespringThetaRad, etaA, etaD, symplecticShunt, ... ).
+     */
+    renderUiipmPanel(x, y, w, h, m) {
+        const ctx = this.ctx;
+        const num = (v, d) => (typeof v === 'number' && isFinite(v)) ? v : d;
+        const theta = num(m.stinespringThetaRad, 0.987854988);
+        const etaA = num(m.etaA, 10 / 33);
+        const etaD = num(m.etaD, 23 / 33);
+        const shunt = num(m.symplecticShunt, 100 / 1089);
+        const kappa = num(m.kappaKz, 320);
+        const tauKz = num(m.tauKzAs, 17.01);
+        const cLocal = num(m.cLocalBits, 6);
+        const phiMera = num(m.phiMeraBits, 64.0);
+        const d1 = num(m.conductorModulus, 362670);
+        const d2 = num(m.primaryModulus, 2901360);
+        const mask = (m.uiipmFaultMask ?? 0) >>> 0;
+        const regimeII = (m.projectionRegimeFlag ?? 0) === 0;
+        const iface = num(m.parentInternalCompute, 0);
+        const fmtInt = (n) => Math.round(n).toLocaleString('en-US');
+        const hex8 = '0x' + mask.toString(16).toUpperCase().padStart(8, '0');
+
+        ctx.fillStyle = '#0c101a';
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = '#1e2638';
+        ctx.strokeRect(x, y, w, h);
+        ctx.fillStyle = '#8fa0c0';
+        ctx.font = '11px monospace';
+        ctx.fillText('UIIPM projection channel  \u03D1 \u2208 [0, \u03C0/2]', x + 10, y + 18);
+
+        // Stinespring split bar: eta_A (visible, cyan) | eta_D (dark, violet).
+        const bx = x + 10, by = y + 34, bw = w - 20, bh = 18;
+        ctx.fillStyle = '#14213d';
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.fillStyle = '#2fb8e8';
+        ctx.fillRect(bx, by, bw * Math.min(Math.max(etaA, 0), 1), bh);
+        ctx.fillStyle = '#7a3dff';
+        ctx.fillRect(bx + bw * Math.min(Math.max(etaA, 0), 1), by, bw * Math.min(Math.max(etaD, 0), 1), bh);
+        ctx.strokeStyle = '#33507f';
+        ctx.strokeRect(bx, by, bw, bh);
+
+        const rows = [
+            ['\u03D1', `${theta.toFixed(6)} rad  (${(theta * 180 / Math.PI).toFixed(3)}\u00B0)`, '#e8f0ff'],
+            ['\u03B7_A = cos\u00B2\u03D1', etaA.toFixed(6) + (Math.abs(etaA - 10 / 33) < 1e-6 ? '  = 10/33' : ''), '#2fb8e8'],
+            ['\u03B7_D = sin\u00B2\u03D1', etaD.toFixed(6) + (Math.abs(etaD - 23 / 33) < 1e-6 ? '  = 23/33' : ''), '#b08cff'],
+            ['S = cos\u2074\u03D1', shunt.toFixed(6) + (Math.abs(shunt - 100 / 1089) < 1e-6 ? '  = 100/1089' : ''), '#e8f0ff'],
+            ['', '', '#8fa0c0'],
+            ['Flat KZ  \u03BA', `${fmtInt(kappa)}`, '#e8f0ff'],
+            ['\u03C4_KZ', `${tauKz.toFixed(2)} as`, '#e8f0ff'],
+            ['\u03C4_decode', '0 as', '#e8f0ff'],
+            ['CRT moduli', `${fmtInt(d1)}  |  ${fmtInt(d2)}`, '#e8f0ff'],
+            ['C_local', `${fmtInt(cLocal)} bit`, '#e8f0ff'],
+            ['\u03A6_MERA', `${phiMera.toFixed(1)} bit  (\u2265 64)`, '#e8f0ff'],
+            ['fault_mask', hex8, mask === 0 ? '#7ee0a3' : '#ff6b6b'],
+            ['\u0394C_int', regimeII ? '0  (Regime II autonomous)' : `\u2265 ${iface.toFixed(5)} ops/as  (Regime I)`, '#e8f0ff'],
+            ['\u0394_fr', '0', '#7ee0a3'],
+        ];
+        let ry = by + bh + 22;
+        const step = Math.min(18, (y + h - ry - 6) / rows.length);
+        for (const [k, v, col] of rows) {
+            if (k) {
+                ctx.fillStyle = '#8fa0c0';
+                ctx.font = '11px monospace';
+                ctx.fillText(k, x + 10, ry);
+                ctx.fillStyle = col;
+                ctx.fillText(v, x + 150, ry);
+            }
+            ry += step;
+        }
     }
 
     renderTabBar(x, y, w, h) {

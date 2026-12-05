@@ -32,8 +32,10 @@ pub use units::{
     GpuLensUniforms, GpuSeedLensBuffer, GpuSimulationUniforms, SimUnits,
 };
 pub use hud::{
+    canonical_stinespring_theta_rad, uiipm_dark_scale, uiipm_eta_a, uiipm_eta_d,
+    uiipm_regime_label, uiipm_symplectic_shunt, uiipm_vis_scale,
     CausalPointRecord as HudCausalRecord, HorizonLedger, HudMetrics, LensingUniforms,
-    SeedDefect, SimulationControls, TimelineController, VisualizerEngine,
+    SeedDefect, SimulationControls, TimelineController, UiipmHud, VisualizerEngine,
     VisualizerTelemetry, GAMMA_LOCK, N_SAT,
 };
 pub use particle::Particle;
@@ -187,7 +189,7 @@ struct SandboxGetParams {
     box_size: f32,
     /// UIIPM Stinespring projection angle (read-only; was `pad[0]`).
     stinespring_theta_rad: f32,
-    /// UIIPM cobordism regime flag: 0 base, 1 Regime I, 2 Regime II (was `pad[1]`).
+    /// UIIPM cobordism regime flag: 0 = Regime II (autonomous), 1 = Regime I (coupled).
     projection_regime_flag: u32,
 }
 
@@ -246,7 +248,25 @@ struct CameraParams {
     aux: [f32; 4],    // xyz: camera world position, w: doppler beaming flag
     // x/y: viewport size in px; z/w: min/max SPH splat radius in px.
     params2: [f32; 4],
+    // UIIPM projection channel: x = Stinespring angle theta (rad),
+    // y = vis_scale = eta_A / (10/33), z = dark_scale = eta_D / (23/33),
+    // w = regime flag (0 = Regime II autonomous, 1 = Regime I coupled).
+    uiipm: [f32; 4],
 }
+
+// UIIPM uniform layout gates: uniform blocks are multiples of 16 bytes and the
+// projection scalars sit inside 16-byte-aligned rows (std140-compatible with
+// the WGSL `Camera` / `SandboxGetParams` blocks).
+const _: () = assert!(std::mem::size_of::<CameraParams>() == 128);
+const _: () = assert!(std::mem::size_of::<CameraParams>() % 16 == 0);
+const _: () = assert!(std::mem::offset_of!(CameraParams, uiipm) == 112);
+const _: () = assert!(std::mem::offset_of!(CameraParams, uiipm) % 16 == 0);
+const _: () = assert!(std::mem::size_of::<SandboxGetParams>() == 32);
+const _: () = assert!(std::mem::size_of::<SandboxGetParams>() % 16 == 0);
+const _: () = assert!(std::mem::offset_of!(SandboxGetParams, stinespring_theta_rad) == 24);
+const _: () = assert!(std::mem::offset_of!(SandboxGetParams, projection_regime_flag) == 28);
+const _: () = assert!(std::mem::offset_of!(SandboxGetParams, stinespring_theta_rad) / 16 == 1);
+const _: () = assert!(std::mem::offset_of!(SandboxGetParams, projection_regime_flag) / 16 == 1);
 
 /// Causal-observer render node (f64-free mirror of the WGSL CausalPoint
 /// record): 64 bytes, 16-byte aligned.
@@ -1841,7 +1861,10 @@ impl ShbtWebGpuEngine {
                 sample_count: 1,
                 dimension: TextureDimension::D2,
                 format: TARGET_FORMAT,
-                usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+                // COPY_SRC lets the native UIIPM gates read the HDR G-buffer back.
+                usage: TextureUsages::RENDER_ATTACHMENT
+                    | TextureUsages::TEXTURE_BINDING
+                    | TextureUsages::COPY_SRC,
                 view_formats: &[],
             })
         };
@@ -3474,6 +3497,12 @@ impl ShbtWebGpuEngine {
                 1.8, // min SPH splat radius (px)
                 5.5, // max SPH splat radius (px; 16 px absolute cap in-shader)
             ],
+            uiipm: [
+                self.ledger_stinespring_theta_rad,
+                hud::uiipm_vis_scale(self.ledger_stinespring_theta_rad),
+                hud::uiipm_dark_scale(self.ledger_stinespring_theta_rad),
+                self.ledger_projection_regime_flag as f32,
+            ],
         };
         self.queue
             .write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&camera));
@@ -3528,11 +3557,12 @@ impl ShbtWebGpuEngine {
             _pad0: 0.0,
             _pad1: [0.0; 2],
             post0: [self.channel_a, self.channel_b, f_load as f32, 0.8],
+            // post1.z = UIIPM dark_scale (eta_D / (23/33)); post1.w = vis_scale.
             post1: [
                 self.unwrap_transition,
                 self.controls.viewport_split_mode as f32,
-                0.0,
-                0.0,
+                hud::uiipm_dark_scale(self.ledger_stinespring_theta_rad),
+                hud::uiipm_vis_scale(self.ledger_stinespring_theta_rad),
             ],
             post2: [
                 54.0f32.to_radians(), // Theta_FoV (rad)
@@ -3564,7 +3594,13 @@ impl ShbtWebGpuEngine {
             0,
             bytemuck::bytes_of(&TracerCamera {
                 view_proj: vp,
-                params: [0.004, BOX_SIZE, self.frame_index as f32 / 60.0, 1.0],
+                // w = UIIPM vis_scale (1.0 exactly at theta_0, 0.0 at pi/2).
+                params: [
+                    0.004,
+                    BOX_SIZE,
+                    self.frame_index as f32 / 60.0,
+                    hud::uiipm_vis_scale(self.ledger_stinespring_theta_rad),
+                ],
             }),
         );
 
@@ -4062,8 +4098,86 @@ impl ShbtWebGpuEngine {
         m.seed_mass_msun = self.emergent_total_mass_msun();
         m.landauer_debt_gw = self.emergent_landauer_debt_gw();
         m.particle_count = self.num_particles as u64;
+        m.uiipm = hud::UiipmHud::new(
+            self.ledger_stinespring_theta_rad,
+            self.ledger_projection_regime_flag,
+        );
         m
     }
+
+    /// JSON view of the UIIPM `ProjectionAuditCAbi` summary plus the live
+    /// Stinespring angle, split, regime and gain channels (the same object the
+    /// wasm export `projection_audit_summary()` returns).
+    pub fn projection_audit_summary_json(&self) -> String {
+        let pod = ProjectionAuditCAbi::canonical();
+        let ui = hud::UiipmHud::new(
+            self.ledger_stinespring_theta_rad,
+            self.ledger_projection_regime_flag,
+        );
+        let mut v = serde_json::to_value(pod).unwrap_or_default();
+        if let Some(obj) = v.as_object_mut() {
+            obj.insert("stinespring_theta_rad".into(), serde_json::json!(ui.stinespring_theta_rad));
+            obj.insert("eta_a".into(), serde_json::json!(ui.eta_a));
+            obj.insert("eta_d".into(), serde_json::json!(ui.eta_d));
+            obj.insert("symplectic_shunt".into(), serde_json::json!(ui.symplectic_shunt));
+            obj.insert("projection_regime_flag".into(), serde_json::json!(ui.regime_flag));
+            obj.insert("projection_regime".into(), serde_json::json!(ui.regime_label()));
+            obj.insert("framing_defect".into(), serde_json::json!(ui.framing_defect));
+            obj.insert("parent_internal_compute".into(), serde_json::json!(ui.parent_internal_compute));
+            obj.insert("vis_scale".into(), serde_json::json!(ui.vis_scale));
+            obj.insert("dark_scale".into(), serde_json::json!(ui.dark_scale));
+            obj.insert("all_gates_passed".into(), serde_json::json!(ui.all_gates_passed));
+        }
+        v.to_string()
+    }
+
+    /// Set the Stinespring angle (clamped to `[0, pi/2]`; NaN/Inf ignored).
+    pub fn set_stinespring_theta_impl(&mut self, theta_rad: f32) {
+        if theta_rad.is_finite() {
+            self.ledger_stinespring_theta_rad = theta_rad.clamp(0.0, std::f32::consts::FRAC_PI_2);
+        }
+    }
+
+    /// Pure-dark lock toggle: `true` -> pi/2 (eta_A = 0), `false` -> theta_0.
+    pub fn set_pure_dark_lock_impl(&mut self, lock: bool) {
+        self.ledger_stinespring_theta_rad = if lock {
+            std::f32::consts::FRAC_PI_2
+        } else {
+            hud::canonical_stinespring_theta_rad()
+        };
+    }
+
+    /// Regime selector: 0 = Regime II (autonomous), 1 = Regime I (coupled).
+    pub fn set_projection_regime_impl(&mut self, regime: u32) {
+        self.ledger_projection_regime_flag = regime.min(1);
+    }
+}
+
+/// IEEE-754 binary16 -> binary32 (preserves Inf / NaN so gates can detect them).
+#[cfg(not(target_arch = "wasm32"))]
+fn f16_to_f32(h: u16) -> f32 {
+    let sign = ((h >> 15) & 1) as u32;
+    let exp = ((h >> 10) & 0x1f) as u32;
+    let mant = (h & 0x3ff) as u32;
+    let bits = if exp == 0 {
+        if mant == 0 {
+            sign << 31
+        } else {
+            // Subnormal: normalize.
+            let mut e = 127 - 15 + 1;
+            let mut m = mant;
+            while m & 0x400 == 0 {
+                m <<= 1;
+                e -= 1;
+            }
+            (sign << 31) | ((e as u32) << 23) | ((m & 0x3ff) << 13)
+        }
+    } else if exp == 0x1f {
+        (sign << 31) | 0x7f80_0000 | (mant << 13)
+    } else {
+        (sign << 31) | ((exp + 127 - 15) << 23) | (mant << 13)
+    };
+    f32::from_bits(bits)
 }
 
 fn f32_to_f16(value: f32) -> u16 {
@@ -4735,8 +4849,32 @@ impl ShbtWebGpuEngine {
     /// uniform without altering any existing shader behavior.
     #[wasm_bindgen]
     pub fn set_projection_channel(&mut self, theta_rad: f32, regime_flag: u32) {
-        self.ledger_stinespring_theta_rad = theta_rad.clamp(0.0, std::f32::consts::FRAC_PI_2);
-        self.ledger_projection_regime_flag = regime_flag.min(2);
+        self.set_stinespring_theta_impl(theta_rad);
+        self.set_projection_regime_impl(regime_flag);
+    }
+
+    /// Stinespring angle control `theta in [0, pi/2]` (clamped; NaN/Inf ignored).
+    #[wasm_bindgen]
+    pub fn set_stinespring_theta(&mut self, theta_rad: f32) {
+        self.set_stinespring_theta_impl(theta_rad);
+    }
+
+    /// Pure-Dark lock: `true` -> theta = pi/2, `false` -> theta_0 = 0.98785499.
+    #[wasm_bindgen]
+    pub fn set_pure_dark_lock(&mut self, lock: bool) {
+        self.set_pure_dark_lock_impl(lock);
+    }
+
+    /// UIIPM regime selector: 0 = Regime II (Autonomous), 1 = Regime I (Coupled).
+    #[wasm_bindgen]
+    pub fn set_projection_regime(&mut self, regime: u32) {
+        self.set_projection_regime_impl(regime);
+    }
+
+    /// UIIPM `ProjectionAuditCAbi` summary + live angle/regime as a JS object.
+    #[wasm_bindgen]
+    pub fn projection_audit_summary(&self) -> JsValue {
+        js_sys::JSON::parse(&self.projection_audit_summary_json()).unwrap_or(JsValue::NULL)
     }
 
     /// Debug export: emergence uniform inputs + readback state as seen by
@@ -4787,7 +4925,7 @@ impl ShbtWebGpuEngine {
              \"glitchEnabled\":{},\"glitchIntensity\":{:.3},\
              \"sandboxObservers\":{},\"viewportSplit\":{},\
              \"soundSpeedScale\":{:.3},\"percolationScale\":{:.3},\
-             \"redshift\":{:.6e}}}",
+             \"redshift\":{:.6e},{}}}",
             jnum(m.redshift),
             jnum(m.scale_factor),
             jnum(m.bulk_time_gyr),
@@ -4820,6 +4958,7 @@ impl ShbtWebGpuEngine {
             jnum(self.controls.sound_speed_scale as f64),
             jnum(self.controls.percolation_threshold_scale as f64),
             jnum(m.redshift),
+            m.uiipm.to_json_fields(),
         )
     }
 }
@@ -5167,5 +5306,79 @@ impl ShbtWebGpuEngine {
 
     pub fn hud_json(&self) -> String {
         self.hud_json_impl()
+    }
+
+    /// Read back a G-buffer (0 = Channel A `visible_tex`, 1 = Channel B
+    /// `distortion_tex`; both Rgba16Float) as `width * height * 4` f32 values.
+    /// Used by the UIIPM headless gates to prove the rendered radiance is
+    /// finite (no NaN / Inf) at theta_0 and at the pure-dark lock.
+    pub fn debug_read_gbuffer_f32(&self, which: u32) -> Vec<f32> {
+        let tex = if which == 0 { &self.visible_tex } else { &self.distortion_tex };
+        let (w, h) = (tex.width(), tex.height());
+        let bytes_per_row = (w * 8 + 255) / 256 * 256;
+        let staging = self.device.create_buffer(&BufferDescriptor {
+            label: Some("gbuffer readback"),
+            size: (bytes_per_row * h) as u64,
+            usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = self
+            .device
+            .create_command_encoder(&CommandEncoderDescriptor { label: None });
+        encoder.copy_texture_to_buffer(
+            ImageCopyTexture {
+                texture: tex,
+                mip_level: 0,
+                origin: Origin3d::ZERO,
+                aspect: TextureAspect::All,
+            },
+            ImageCopyBuffer {
+                buffer: &staging,
+                layout: ImageDataLayout {
+                    offset: 0,
+                    bytes_per_row: Some(bytes_per_row),
+                    rows_per_image: Some(h),
+                },
+            },
+            Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit([encoder.finish()]);
+        let slice = staging.slice(..);
+        slice.map_async(MapMode::Read, |_| {});
+        self.device.poll(Maintain::Wait);
+        let data = slice.get_mapped_range().to_vec();
+        staging.unmap();
+        let mut out = Vec::with_capacity((w * h * 4) as usize);
+        for row in 0..h as usize {
+            let start = row * bytes_per_row as usize;
+            for px in data[start..start + (w * 8) as usize].chunks_exact(2) {
+                out.push(f16_to_f32(u16::from_le_bytes([px[0], px[1]])));
+            }
+        }
+        out
+    }
+
+    /// Native mirror of the wasm `set_stinespring_theta` binding.
+    pub fn set_stinespring_theta(&mut self, theta_rad: f32) {
+        self.set_stinespring_theta_impl(theta_rad);
+    }
+
+    /// Native mirror of the wasm `set_pure_dark_lock` binding.
+    pub fn set_pure_dark_lock(&mut self, lock: bool) {
+        self.set_pure_dark_lock_impl(lock);
+    }
+
+    /// Native mirror of the wasm `set_projection_regime` binding.
+    pub fn set_projection_regime(&mut self, regime: u32) {
+        self.set_projection_regime_impl(regime);
+    }
+
+    /// Native mirror of the wasm `projection_audit_summary` binding (JSON text).
+    pub fn projection_audit_summary(&self) -> String {
+        self.projection_audit_summary_json()
     }
 }

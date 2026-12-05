@@ -65,6 +65,7 @@ function refreshHud(m) {
     const debt = m.landauerDebt ?? m.landauer_debt_gw ?? 0;
     $("hud-landauer-debt-val").textContent = fmt(debt, 4);
     $("hud-fps-val").textContent = (window.__fpsEma ?? 0).toFixed(1);
+    refreshUiipmReadout(m);
   }
   $("bar-debt").style.width =
     `${Math.min(m.landauer_debt_gw / 1e21, 1) * 100}%`;
@@ -132,6 +133,35 @@ function refreshHud(m) {
   if (document.activeElement !== $("timeline")) {
     $("timeline").value = zToSlider(m.z);
   }
+}
+
+// UIIPM readout (Stinespring projection channel). Values come straight from
+// the hud_json fields; at the canonical lock theta_0 = asin(sqrt(23/33)) the
+// split prints as the exact rationals 10/33 : 23/33, at the pure-dark lock
+// as 0 : 1 (Dark-OS).
+const THETA0 = Math.asin(Math.sqrt(23 / 33));
+function refreshUiipmReadout(m) {
+  if (m.stinespringThetaRad === undefined || !$("hud-stinespring-theta-val")) return;
+  const th = m.stinespringThetaRad;
+  const etaA = m.etaA, etaD = m.etaD;
+  $("hud-stinespring-theta-val").textContent = `${th.toFixed(6)} rad`;
+  let split;
+  if (Math.abs(th - THETA0) < 2e-6) split = "10/33 : 23/33";
+  else if (th >= Math.PI / 2 - 1e-6) split = "0 : 1 (Dark-OS)";
+  else split = `${etaA.toFixed(4)} : ${etaD.toFixed(4)}`;
+  $("hud-stinespring-split-val").textContent = split;
+  $("hud-uiipm-regime-val").innerHTML = (m.projectionRegimeFlag ?? 0) === 0
+    ? "Regime II (&Delta;C<sub>int</sub> = 0)"
+    : "Regime I (&Delta;C<sub>int</sub> &ge; &#304;/&tau;<sub>KZ</sub> = " + fmt(m.parentInternalCompute ?? 0, 3) + ")";
+  const mask = (m.uiipmFaultMask ?? 0) >>> 0;
+  const fr = (m.framingDefect ?? 0) === 0 ? "0" : fmt(m.framingDefect);
+  $("hud-uiipm-fault-val").innerHTML =
+    `&Delta;<sub>fr</sub> = ${fr} | 0x${mask.toString(16).toUpperCase().padStart(2, "0")} | ` +
+    `${m.uiipmAllGatesPassed ? "12/12 PASS" : "GATE FAULT"}`;
+  // P_vis: eta_A-weighted visible Landauer dissipation (exactly 0 W at the
+  // pure-dark lock where vis_scale = 0).
+  const pvisW = (m.uiipmVisScale ?? 1) * (m.landauerDebt ?? m.landauer_debt_gw ?? 0) * 1e9;
+  $("hud-uiipm-pvis-val").textContent = pvisW === 0 ? "0 W" : `${fmt(pvisW, 4)} W`;
 }
 
 function refreshHudTrack(m) {
@@ -349,6 +379,11 @@ async function boot() {
     set_lensing_scale: (v) => engine.set_lensing_scale(v),
     setShowObservers: (b) => engine.set_show_observers(b),
     setPlaying: (b) => engine.set_playing(b),
+    // UIIPM projection channel (Stinespring angle / regime).
+    setStinespringTheta: (t) => engine.set_stinespring_theta(t),
+    setPureDarkLock: (b) => engine.set_pure_dark_lock(b),
+    setProjectionRegime: (r) => engine.set_projection_regime(r),
+    projectionAuditSummary: () => engine.projection_audit_summary(),
     // shbt9 sandbox controls + click-to-measure dispatch.
     setSimulationControls: (cs, pt, ls, cd, tz, split) =>
       engine.set_simulation_controls(cs, pt, ls, cd, tz, split),
@@ -639,6 +674,34 @@ $("inv-horizon").addEventListener("click", () => {
     x.classList.toggle("active", parseFloat(x.dataset.s) === e.speed));
   status("Horizon freeze engaged (z = -0.999)");
 });
+// UIIPM projection controls: theta slider, Pure-Dark Lock, regime selector.
+function applyUiipm() {
+  if (!engine || !engine.set_stinespring_theta) return;
+  const lock = $("pure-dark-lock").checked;
+  if (lock) {
+    engine.set_pure_dark_lock(true);
+  } else {
+    engine.set_stinespring_theta(parseFloat($("slider-theta").value));
+  }
+  engine.set_projection_regime(parseInt($("select-regime").value, 10));
+  const th = lock ? Math.PI / 2 : parseFloat($("slider-theta").value);
+  $("theta-label").textContent = th.toFixed(6);
+}
+$("slider-theta").addEventListener("input", () => {
+  // Moving the slider releases the pure-dark lock.
+  $("pure-dark-lock").checked = parseFloat($("slider-theta").value) >= Math.PI / 2 - 1e-6;
+  applyUiipm();
+});
+$("pure-dark-lock").addEventListener("change", () => {
+  if ($("pure-dark-lock").checked) {
+    $("slider-theta").value = Math.PI / 2;
+  } else {
+    $("slider-theta").value = THETA0;
+    if (engine) engine.set_pure_dark_lock(false);
+  }
+  applyUiipm();
+});
+$("select-regime").addEventListener("change", applyUiipm);
 $("ch-a").addEventListener("change", syncChannels);
 $("ch-b").addEventListener("change", syncChannels);
 function syncChannels() {

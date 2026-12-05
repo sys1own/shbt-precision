@@ -312,11 +312,11 @@ mod tests {
         let json = engine.projection_audit_summary_json();
         assert!(json.contains("\"stinespring_theta_rad\":0.987855"), "{json}");
         assert!(json.contains("\"projection_regime_flag\":0"));
-        // Pure-dark lock and regime clamp.
+        // Pure-dark lock and regime clamp (0 = Regime II, 1 = Regime I).
         engine.set_projection_channel(10.0, 9);
         let json = engine.projection_audit_summary_json();
-        assert!(json.contains("\"projection_regime_flag\":2"));
-        assert!(engine.get_hud_telemetry_json().contains("\"projection_regime_flag\":2"));
+        assert!(json.contains("\"projection_regime_flag\":1"));
+        assert!(engine.get_hud_telemetry_json().contains("\"projection_regime_flag\":1"));
         // Existing epoch behavior is unchanged by the metadata.
         engine.update_epoch(0.0);
         assert!(engine.get_hud_telemetry_json().contains("redshift"));

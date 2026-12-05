@@ -579,6 +579,28 @@ fn fs_post(in: VertexOutput) -> @location(0) vec4<f32> {
 
         dark_glow_emission = conv_glow + dm_potential_color;
     }
+    // UIIPM Stinespring modulation of Channel-B dark radiance (post1.z =
+    // dark_scale = eta_D / (23/33), post1.w = vis_scale = eta_A / (10/33)).
+    // dark_scale == 1.0 exactly at theta_0, so canonical SHBT rendering is
+    // unchanged; Channel-B mass, convergence and shear are never modulated.
+    // Past theta_0 the migrated visible share re-appears as bounded
+    // electric-violet dark radiance tracing the *invariant* convergence field
+    // (4-tap smoothed kappa, capped at 0.12 like the indigo halo) — clean at
+    // the pure-dark lock theta = pi/2 where vis_scale = 0.
+    let uiipm_dark_scale = clamp(params.post1.z, 0.0, 4.0);
+    dark_glow_emission = dark_glow_emission * uiipm_dark_scale;
+    let uiipm_dark_excess = max(uiipm_dark_scale - 1.0, 0.0);
+    if (uiipm_dark_excess > 0.0 && params.post0.y > 0.5) {
+        let kappa_taps =
+            textureSampleLevel(channel_b_tex, tex_sampler, warped_uv + vec2<f32>( 2.0,  0.0) * texel, 0.0).z
+          + textureSampleLevel(channel_b_tex, tex_sampler, warped_uv + vec2<f32>(-2.0,  0.0) * texel, 0.0).z
+          + textureSampleLevel(channel_b_tex, tex_sampler, warped_uv + vec2<f32>( 0.0,  2.0) * texel, 0.0).z
+          + textureSampleLevel(channel_b_tex, tex_sampler, warped_uv + vec2<f32>( 0.0, -2.0) * texel, 0.0).z;
+        let kappa_smooth = max(kappa_taps * 0.25, 0.0);
+        let violet = vec3<f32>(0.30, 0.10, 0.85);
+        dark_glow_emission = dark_glow_emission
+            + violet * min(kappa_smooth * uiipm_dark_excess * 0.5, 0.12);
+    }
 
     let caustic_rgb = vec3<f32>(0.0);
 

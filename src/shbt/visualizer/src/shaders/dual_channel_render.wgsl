@@ -31,6 +31,13 @@ struct Camera {
     // x/y: viewport size in pixels; z/w: min/max splat radius in pixels
     // (dynamic SPH splat sizing, Thm 9.16).
     params2: vec4<f32>,
+    // UIIPM projection channel (read-only metadata, host-computed):
+    // x: Stinespring angle theta (rad), y: vis_scale = eta_A / (10/33)
+    // with eta_A = cos^2(theta), z: dark_scale = eta_D / (23/33) with
+    // eta_D = sin^2(theta), w: regime flag (0 = Regime II autonomous,
+    // 1 = Regime I coupled). vis_scale == dark_scale == 1.0 exactly at the
+    // canonical lock theta_0 = asin(sqrt(23/33)) = 0.98785499 rad.
+    uiipm: vec4<f32>,
 };
 
 // Emergent seed defect record (seed_emergence.wgsl output).
@@ -601,6 +608,14 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
         ch_a_alpha = mix(ch_a_alpha, 0.35 * core_intensity, freeze_t);
     }
 
+    // UIIPM Stinespring modulation of Channel A: baryonic emission scales
+    // with eta_A / (10/33). Identity (1.0) at theta_0 so kappa_abs = 0.045,
+    // the Doppler D^3 boost, the D5 anchor and the ACES tone map are
+    // untouched; exactly 0 at the pure-dark lock theta = pi/2. The alpha
+    // (normalized depth) is left alone so the post pass stays NaN-free.
+    let vis_scale = clamp(camera.uiipm.y, 0.0, 1.0e3);
+    ch_a_rgb = ch_a_rgb * vis_scale;
+
     if (is_dark_branch) {
         output.visible_gauge_glow = vec4<f32>(0.0);
     } else {
@@ -698,8 +713,8 @@ fn vs_splat(in: SplatVertexInput) -> SplatVertexOutput {
         0.0, f_y / tz,
         -(f_x * pos_cam.x) / tz2, -(f_y * pos_cam.y) / tz2
     );
-    let J_mat = transpose(J);
-    let V2d = J_mat * sigma3d * transpose(J_mat);
+    // J is the 2x3 projection Jacobian (WGSL mat3x2): V2d = J * Sigma * J^T.
+    let V2d = J * sigma3d * transpose(J);
     let s_xx = V2d[0][0] + 0.33;
     let s_xy = V2d[0][1];
     let s_yy = V2d[1][1] + 0.33;
@@ -709,7 +724,7 @@ fn vs_splat(in: SplatVertexInput) -> SplatVertexOutput {
     let mid = 0.5 * (s_xx + s_yy);
     let radius = sqrt(max(0.1, mid + sqrt(max(0.1, (mid - s_xx) * (mid - s_yy) + s_xy * s_xy))));
     let extent = 3.0 * sqrt(radius);
-    let quad_offsets = array<vec2<f32>, 4>(
+    var quad_offsets = array<vec2<f32>, 4>(
         vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0),
         vec2<f32>(-1.0,  1.0), vec2<f32>(1.0,  1.0)
     );
@@ -719,7 +734,8 @@ fn vs_splat(in: SplatVertexInput) -> SplatVertexOutput {
     let screen_delta = offset / max(camera.params2.xy, vec2<f32>(1.0)) * p_proj.w;
     out.position = vec4<f32>(p_proj.xy + screen_delta, p_proj.zw);
     if (p.channel == 0u) {
-        out.color = vec4<f32>(0.2, 0.7, 1.0, 0.85); // Baryonic visible matter: cyan
+        // Baryonic visible matter: cyan, eta_A-modulated (UIIPM vis_scale).
+        out.color = vec4<f32>(0.2, 0.7, 1.0, 0.85 * clamp(camera.uiipm.y, 0.0, 1.0));
     } else {
         out.color = vec4<f32>(0.85, 0.15, 0.95, 0.35); // Ghost DM: infrared-magenta
     }

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SHBT WebGPU Cosmological Visualizer</title>
+<link rel="icon" href="data:,">
 <style>
   html, body { margin: 0; height: 100%; background: #04060c; color: #cfe3ff;
                font: 13px/1.45 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
@@ -13,8 +14,9 @@
          backdrop-filter: blur(4px); z-index: 10; max-height: calc(100vh - 20px); overflow-y: auto; }
   #hud h1 { font-size: 13px; margin: 0 0 8px; letter-spacing: .06em; color: #8fb8ff; }
   .metric { margin: 7px 0; }
-  .metric .label { display: flex; justify-content: space-between; font-size: 11px;
+  .metric .label { display: flex; justify-content: space-between; gap: 10px; font-size: 11px;
                    color: #9db7dd; margin-bottom: 3px; }
+  .metric .label > span:last-child { text-align: right; }
   .bar { height: 7px; border-radius: 3px; background: #14213d; overflow: hidden; }
   .bar > div { height: 100%; width: 0%; background: linear-gradient(90deg,#2f6fd8,#7ab8ff);
                transition: width .12s linear; }
@@ -132,11 +134,21 @@
 <!-- shbt10 recorder contract (record_simulation_events.py): machine-
      readable HUD telemetry overlay. The DOM ids are asserted at each
      milestone keyframe; values mirror the hud_json telemetry frame. -->
-<div id="hud-telemetry-overlay" class="ledger" style="position:absolute;right:10px;top:72px;padding:6px 10px;background:rgba(8,14,28,.82);border:1px solid #26406b;border-radius:8px;font-size:11px;line-height:1.5;z-index:5">
+<div id="hud-telemetry-overlay" class="ledger" style="position:absolute;right:10px;top:72px;padding:6px 10px;background:rgba(8,14,28,.82);border:1px solid #26406b;border-radius:8px;font-size:11px;line-height:1.5;z-index:5;white-space:normal;min-width:190px">
   <div>z = <span id="hud-redshift-val">1.0e14</span></div>
   <div>quench = <span id="hud-quench-fraction-val">0.000</span></div>
   <div>P<sub>debt</sub> = <span id="hud-landauer-debt-val">0</span> GW</div>
   <div>fps = <span id="hud-fps-val">0</span></div>
+  <!-- UIIPM readout (Stinespring projection channel): values mirror the
+       hud_json fields stinespringThetaRad / etaA / etaD / projectionRegime /
+       uiipmFaultMask. -->
+  <div style="margin-top:4px;padding-top:4px;border-top:1px solid #26406b">
+    <div>&#977; = <span id="hud-stinespring-theta-val">0.987855 rad</span></div>
+    <div>&eta;<sub>A</sub> : &eta;<sub>D</sub> = <span id="hud-stinespring-split-val">10/33 : 23/33</span></div>
+    <div><span id="hud-uiipm-regime-val">Regime II (&Delta;C<sub>int</sub> = 0)</span></div>
+    <div><span id="hud-uiipm-fault-val">&Delta;<sub>fr</sub> = 0 | 0x00 | 12/12 PASS</span></div>
+    <div>P<sub>vis</sub> = <span id="hud-uiipm-pvis-val">0 W</span></div>
+  </div>
 </div>
 
 <div id="controls">
@@ -217,6 +229,20 @@
       Show Phase-Space Diagnostics</label>
     <span id="observer-count" title="click the canvas to dispatch a causal-point observer">Observers: 0</span>
   </div>
+  <details id="uiipm-controls" title="UIIPM Stinespring projection controls">
+    <summary style="cursor:pointer;color:#8fb8ff;font-size:11px;margin-top:7px">UIIPM projection &#977; (Stinespring angle)</summary>
+    <div class="row">
+      <span>&#977;</span>
+      <input id="slider-theta" type="range" min="0" max="1.5707963" step="0.0001" value="0.987855"
+             style="width:150px" title="Stinespring angle: eta_A = cos^2, eta_D = sin^2; default asin(sqrt(23/33))">
+      <span id="theta-label">0.987855</span>
+      <label><input type="checkbox" id="pure-dark-lock" title="Pure-Dark lock: theta = pi/2, eta_A = 0"> Pure-Dark&nbsp;Lock</label>
+      <select id="select-regime" title="UIIPM cobordism regime">
+        <option value="0">Regime II (Autonomous)</option>
+        <option value="1">Regime I (Coupled)</option>
+      </select>
+    </div>
+  </details>
   <div id="epoch-bar">
     <button data-epoch="load">1. Bit Loading (z=1e14)</button>
     <button data-epoch="bary">2. Baryogenesis De-Rendering (z=1e11)</button>

@@ -66,16 +66,65 @@ def find_ffmpeg() -> str:
         return str(playwright_ff[0])
     return "ffmpeg"
 
-BROWSER_ARGS = [
+_COMMON_BROWSER_ARGS = [
     "--enable-unsafe-webgpu",
-    "--use-angle=d3d11",
-    "--disable-dawn-features=use_dxc",
     "--ignore-gpu-blocklist",
     "--disable-http-cache",
     "--disable-gpu-shader-disk-cache",
     "--disable-application-cache",
     "--no-sandbox",
 ]
+if sys.platform.startswith("win"):
+    BROWSER_ARGS = _COMMON_BROWSER_ARGS + [
+        "--use-angle=d3d11",
+        "--disable-dawn-features=use_dxc",
+    ]
+else:
+    # Linux / CI containers without a physical GPU: software WebGPU through
+    # the SwiftShader Vulkan implementation (same WGSL, same pipelines).
+    BROWSER_ARGS = _COMMON_BROWSER_ARGS + [
+        "--enable-features=Vulkan",
+        "--use-angle=swiftshader",
+        "--use-webgpu-adapter=swiftshader",
+        "--disable-vulkan-surface",
+    ]
+
+
+def chromium_launch_kwargs() -> Dict:
+    """Optional explicit Chromium binary (SHBT_CHROMIUM or a pre-installed
+    /opt/pw-browsers build) so the harness works without `playwright install`."""
+    exe = os.getenv("SHBT_CHROMIUM")
+    if not exe:
+        import glob
+
+        found = sorted(glob.glob("/opt/pw-browsers/chromium-*/chrome-linux*/chrome"))
+        exe = found[-1] if found else None
+    return {"executable_path": exe} if exe and Path(exe).exists() else {}
+
+
+# Console / page errors observed during the capture sessions (WebGPU
+# validation failures surface here); asserted empty at the end of each run.
+BROWSER_ERRORS: List[str] = []
+
+
+def _collect_console(msg) -> None:
+    print(f"[BROWSER {msg.type.upper()}] {msg.text}")
+    if msg.type == "error":
+        BROWSER_ERRORS.append(msg.text)
+
+
+def _collect_pageerror(err) -> None:
+    print(f"[BROWSER PAGEERROR] {err}")
+    BROWSER_ERRORS.append(str(err))
+
+
+# UIIPM HUD contract (canonical lock theta_0 = asin(sqrt(23/33)), Regime II).
+UIIPM_HUD_IDS = (
+    "#hud-stinespring-theta-val",
+    "#hud-stinespring-split-val",
+    "#hud-uiipm-regime-val",
+    "#hud-uiipm-fault-val",
+)
 TOTAL_DURATION_SECONDS = 90.0
 def get_frame_stride() -> int:
     for idx, arg in enumerate(sys.argv):
@@ -403,6 +452,10 @@ async def verify_hud_telemetry_milestone(page, milestone_idx: int, z: float, res
     quench_text = await page.inner_text("#hud-quench-fraction-val")
     landauer_text = await page.inner_text("#hud-landauer-debt-val")
     fps_text = await page.inner_text("#hud-fps-val")
+    uiipm_text = {}
+    for sel in UIIPM_HUD_IDS:
+        await page.wait_for_selector(sel, state="attached", timeout=30_000)
+        uiipm_text[sel] = (await page.inner_text(sel)).strip()
     record = {
         "milestone": milestone_idx,
         "label": MILESTONE_LABEL[milestone_idx],
@@ -411,6 +464,7 @@ async def verify_hud_telemetry_milestone(page, milestone_idx: int, z: float, res
         "quench_pct": quench_text,
         "landauer_gw": landauer_text,
         "fps": fps_text,
+        "uiipm_hud": uiipm_text,
         "asserts": [],
     }
 
@@ -446,6 +500,20 @@ async def verify_hud_telemetry_milestone(page, milestone_idx: int, z: float, res
         q_ok = abs(quench_val - 69.7) < 1.0
         note("quench = 69.7 +/- 1.0", q_ok, f"{quench_val:.2f}%")
 
+    # UIIPM HUD contract at the canonical lock theta_0 / Regime II.
+    import re
+
+    th_txt = uiipm_text["#hud-stinespring-theta-val"]
+    note("UIIPM theta_0 = 0.987855 rad", th_txt == "0.987855 rad", repr(th_txt))
+    sp_txt = uiipm_text["#hud-stinespring-split-val"]
+    note("UIIPM split 10/33 : 23/33", sp_txt == "10/33 : 23/33", repr(sp_txt))
+    rg_txt = uiipm_text["#hud-uiipm-regime-val"]
+    note("UIIPM Regime II (dC_int = 0)",
+         re.fullmatch(r"Regime II \(\u0394C.?int = 0\)", rg_txt) is not None, repr(rg_txt))
+    ft_txt = uiipm_text["#hud-uiipm-fault-val"]
+    note("UIIPM d_fr = 0 | 0x00 | 12/12 PASS",
+         re.fullmatch(r"\u0394.?fr = 0 \| 0x00 \| 12/12 PASS", ft_txt) is not None, repr(ft_txt))
+
     metrics = await page.evaluate(
         """() => {
             try { return window.__SHBT_ENGINE__.getTelemetry(); }
@@ -465,7 +533,21 @@ async def verify_hud_telemetry_milestone(page, milestone_idx: int, z: float, res
         "peak_convergence": metrics.get("peak_convergence"),
         "max_einstein_radius": metrics.get("max_einstein_radius"),
         "horizon_frozen": metrics.get("horizon_frozen"),
+        "stinespringThetaRad": metrics.get("stinespringThetaRad"),
+        "etaA": metrics.get("etaA"),
+        "etaD": metrics.get("etaD"),
+        "projectionRegime": metrics.get("projectionRegime"),
+        "uiipmFaultMask": metrics.get("uiipmFaultMask"),
+        "uiipmAllGatesPassed": metrics.get("uiipmAllGatesPassed"),
     }
+    note("hud_json UIIPM fields (theta_0, 10/33, Regime II, mask 0)",
+         abs((metrics.get("stinespringThetaRad") or 0.0) - 0.987855) < 1e-6
+         and abs((metrics.get("etaA") or 0.0) - 10.0 / 33.0) < 1e-9
+         and metrics.get("projectionRegime") == "Regime II (Autonomous)"
+         and metrics.get("uiipmFaultMask") == 0
+         and metrics.get("uiipmAllGatesPassed") is True,
+         f"theta={metrics.get('stinespringThetaRad')} etaA={metrics.get('etaA')} "
+         f"regime={metrics.get('projectionRegime')} mask={metrics.get('uiipmFaultMask')}")
     if milestone_idx == 0:
         age = metrics.get("t_gyr") or 0.0
         f_load = metrics.get("f_load")
@@ -562,6 +644,90 @@ async def verify_hud_telemetry_milestone(page, milestone_idx: int, z: float, res
     return ok
 
 
+async def _read_uiipm_hud(page) -> Dict[str, str]:
+    return {sel: (await page.inner_text(sel)).strip() for sel in UIIPM_HUD_IDS + ("#hud-uiipm-pvis-val",)}
+
+
+async def verify_pure_dark_toggle(page, results: List[Dict]) -> bool:
+    """Toggle the Pure-Dark Lock (theta = pi/2) and back: the HUD must go
+    10/33 : 23/33 -> 0 : 1 (Dark-OS) with P_vis = 0 W and return, without a
+    single console / WebGPU error."""
+    print("[*] UIIPM Pure-Dark Lock toggle check (theta_0 <-> pi/2)")
+    errors_before = len(BROWSER_ERRORS)
+    z = 3.0
+    eye, look = compute_camera_trajectory(z, MILESTONE_PROGRESS_FOR_TOGGLE)
+    record = {"milestone": -2, "label": "UIIPM pure-dark lock toggle", "asserts": []}
+    ok = True
+
+    def note(name: str, passed: bool, detail: str) -> None:
+        nonlocal ok
+        record["asserts"].append({"name": name, "pass": passed, "detail": detail, "hard": True})
+        print(f"    [{'ASSERTION PASSED' if passed else 'ASSERTION FAILED'}] {name}: {detail}")
+        ok = ok and passed
+
+    async def settle(n: int = 3) -> None:
+        for _ in range(n):
+            await page.evaluate(
+                "([dt, z, pos, look]) => window.__SHBT_ENGINE__.stepOffline(dt, z, pos, look)",
+                [1.0 / TARGET_FPS, z, eye, look],
+            )
+        await page.evaluate("() => window.__SHBT_ENGINE__.syncGpu()")
+
+    await settle()
+    base = await _read_uiipm_hud(page)
+    note("baseline split 10/33 : 23/33", base["#hud-stinespring-split-val"] == "10/33 : 23/33",
+         repr(base["#hud-stinespring-split-val"]))
+
+    await page.evaluate("() => window.__SHBT_ENGINE__.setPureDarkLock(true)")
+    await settle()
+    dark = await _read_uiipm_hud(page)
+    tel = await page.evaluate("() => window.__SHBT_ENGINE__.getTelemetry()")
+    note("pure-dark theta = 1.570796 rad", dark["#hud-stinespring-theta-val"] == "1.570796 rad",
+         repr(dark["#hud-stinespring-theta-val"]))
+    note("pure-dark split 0 : 1 (Dark-OS)", dark["#hud-stinespring-split-val"] == "0 : 1 (Dark-OS)",
+         repr(dark["#hud-stinespring-split-val"]))
+    note("pure-dark P_vis = 0 W", dark["#hud-uiipm-pvis-val"] == "0 W", repr(dark["#hud-uiipm-pvis-val"]))
+    note("pure-dark etaA == 0 and etaD == 1",
+         (tel or {}).get("etaA") == 0.0 and (tel or {}).get("etaD") == 1.0,
+         f"etaA={(tel or {}).get('etaA')} etaD={(tel or {}).get('etaD')}")
+    note("pure-dark gates still 12/12 PASS", dark["#hud-uiipm-fault-val"].endswith("0x00 | 12/12 PASS"),
+         repr(dark["#hud-uiipm-fault-val"]))
+    dump_dir = os.getenv("SHBT_PUREDARK_PNG_DIR")
+    if dump_dir:
+        Path(dump_dir).mkdir(parents=True, exist_ok=True)
+        await page.screenshot(path=str(Path(dump_dir) / "pure_dark_lock_z3.png"))
+
+    await page.evaluate("() => window.__SHBT_ENGINE__.setPureDarkLock(false)")
+    await settle()
+    back = await _read_uiipm_hud(page)
+    note("released split 10/33 : 23/33", back["#hud-stinespring-split-val"] == "10/33 : 23/33",
+         repr(back["#hud-stinespring-split-val"]))
+    note("released theta_0 = 0.987855 rad", back["#hud-stinespring-theta-val"] == "0.987855 rad",
+         repr(back["#hud-stinespring-theta-val"]))
+    new_errors = BROWSER_ERRORS[errors_before:]
+    note("no console / WebGPU errors during toggle", not new_errors, f"{len(new_errors)} errors {new_errors[:3]}")
+    record["uiipm_hud"] = {"baseline": base, "pure_dark": dark, "released": back}
+    results.append(record)
+    return ok
+
+
+MILESTONE_PROGRESS_FOR_TOGGLE = 0.2715
+
+
+def purge_stale_artifacts(milestones_only: bool = False) -> None:
+    """Remove previous milestone PNGs and recordings so a failed capture can
+    never be mistaken for a fresh one."""
+    for d in (RECORDINGS_DIR, MILESTONES_DIR):
+        for name in MILESTONE_PNG.values():
+            (d / name).unlink(missing_ok=True)
+    TELEMETRY_PATH.unlink(missing_ok=True)
+    if not milestones_only:
+        OUTPUT_VIDEO_PATH.unlink(missing_ok=True)
+        if RAW_VIDEO_DIR.exists():
+            shutil.rmtree(RAW_VIDEO_DIR, ignore_errors=True)
+    print("[RECORDER] purged stale milestone PNGs / video / telemetry")
+
+
 async def capture_milestone_stills_session(p) -> List[Dict]:
     """
     Session 1: Dedicated clean session to capture milestone stills.
@@ -574,11 +740,12 @@ async def capture_milestone_stills_session(p) -> List[Dict]:
         headless=True,
         args=BROWSER_ARGS,
         viewport={"width": 1920, "height": 1080},
+        **chromium_launch_kwargs(),
     )
     page = browser.pages[0] if browser.pages else await browser.new_page()
 
-    page.on("console", lambda msg: print(f"[BROWSER {msg.type.upper()}] {msg.text}"))
-    page.on("pageerror", lambda err: print(f"[BROWSER PAGEERROR] {err}"))
+    page.on("console", _collect_console)
+    page.on("pageerror", _collect_pageerror)
 
     particles_verified = False
     async def on_response(response):
@@ -656,6 +823,16 @@ async def capture_milestone_stills_session(p) -> List[Dict]:
     for m in MILESTONES:
         assert m["captured"], f"CRITICAL: Milestone {m['name']} was never triggered during simulation run!"
 
+    # UIIPM Pure-Dark Lock toggle (after all canonical stills are on disk).
+    await verify_pure_dark_toggle(page, milestone_results)
+    all_errors = list(BROWSER_ERRORS)
+    milestone_results.append({
+        "milestone": -3,
+        "label": "browser console / WebGPU errors over the whole stills session",
+        "asserts": [{"name": "zero console errors", "pass": not all_errors,
+                     "detail": f"{len(all_errors)} errors {all_errors[:3]}", "hard": True}],
+    })
+
     print("[*] Session 1 complete. Closing browser context...")
     await browser.close()
     shutil.rmtree(temp_profile_dir, ignore_errors=True)
@@ -678,11 +855,12 @@ async def record_video_session(p) -> Path | None:
         headless=True,
         args=BROWSER_ARGS,
         viewport={"width": 1920, "height": 1080},
+        **chromium_launch_kwargs(),
     )
     page = browser.pages[0] if browser.pages else await browser.new_page()
 
-    page.on("console", lambda msg: print(f"[BROWSER {msg.type.upper()}] {msg.text}"))
-    page.on("pageerror", lambda err: print(f"[BROWSER PAGEERROR] {err}"))
+    page.on("console", _collect_console)
+    page.on("pageerror", _collect_pageerror)
 
     particles_verified = False
     async def on_response(response):
@@ -1197,6 +1375,7 @@ def main() -> None:
         sys.exit(0 if verify(milestones_only) else 1)
     srv = start_server()
     failed = False
+    purge_stale_artifacts(milestones_only)
     try:
         results, raw = asyncio.run(record_cosmic_evolution(milestones_only=milestones_only))
         finalize(results, raw)

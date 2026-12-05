@@ -212,11 +212,11 @@ function makeMutClosure(arg0, arg1, dtor, f) {
     return real;
 }
 function __wbg_adapter_26(arg0, arg1, arg2) {
-    wasm._dyn_core_608f92abc48d28da___ops__function__FnMut_______Output______as_wasm_bindgen_551d08d34b350dd1___closure__WasmClosure___describe__invoke___wgpu_ee9b15b627933c05___backend__webgpu__webgpu_sys__gen_GpuUncapturedErrorEvent__GpuUncapturedErrorEvent_____(arg0, arg1, addHeapObject(arg2));
+    wasm._dyn_core_7d5f0a2ba6a62c33___ops__function__FnMut_______Output______as_wasm_bindgen_4aee28936a69dba3___closure__WasmClosure___describe__invoke___wgpu_4938ca549f17859c___backend__webgpu__webgpu_sys__gen_GpuUncapturedErrorEvent__GpuUncapturedErrorEvent_____(arg0, arg1, addHeapObject(arg2));
 }
 
 function __wbg_adapter_29(arg0, arg1, arg2) {
-    wasm._dyn_core_608f92abc48d28da___ops__function__FnMut_______Output______as_wasm_bindgen_551d08d34b350dd1___closure__WasmClosure___describe__invoke___wasm_bindgen_551d08d34b350dd1___JsValue_____(arg0, arg1, addHeapObject(arg2));
+    wasm._dyn_core_7d5f0a2ba6a62c33___ops__function__FnMut_______Output______as_wasm_bindgen_4aee28936a69dba3___closure__WasmClosure___describe__invoke___wasm_bindgen_4aee28936a69dba3___JsValue_____(arg0, arg1, addHeapObject(arg2));
 }
 
 let cachedFloat32Memory0 = null;
@@ -263,8 +263,8 @@ function handleError(f, args) {
         wasm.__wbindgen_exn_store(addHeapObject(e));
     }
 }
-function __wbg_adapter_428(arg0, arg1, arg2, arg3) {
-    wasm.wasm_bindgen_551d08d34b350dd1___convert__closures__invoke2_mut___wasm_bindgen_551d08d34b350dd1___JsValue__wasm_bindgen_551d08d34b350dd1___JsValue_____(arg0, arg1, addHeapObject(arg2), addHeapObject(arg3));
+function __wbg_adapter_438(arg0, arg1, arg2, arg3) {
+    wasm.wasm_bindgen_4aee28936a69dba3___convert__closures__invoke2_mut___wasm_bindgen_4aee28936a69dba3___JsValue__wasm_bindgen_4aee28936a69dba3___JsValue_____(arg0, arg1, addHeapObject(arg2), addHeapObject(arg3));
 }
 
 const ShbtWebGpuEngineFinalization = (typeof FinalizationRegistry === 'undefined')
@@ -522,6 +522,13 @@ export class ShbtWebGpuEngine {
         wasm.shbtwebgpuengine_set_glitch_enabled(this.__wbg_ptr, enabled);
     }
     /**
+    * Pure-Dark lock: `true` -> theta = pi/2, `false` -> theta_0 = 0.98785499.
+    * @param {boolean} lock
+    */
+    set_pure_dark_lock(lock) {
+        wasm.shbtwebgpuengine_set_pure_dark_lock(this.__wbg_ptr, lock);
+    }
+    /**
     * Advance one offline deterministic integration frame per Theorem 15:
     * Delta a = (a_end - a_start) / 5400 (for 90 s @ 60 FPS).
     * Supercomoving conformal time step Delta tau = Delta a / (a_{1/2}^{3/2} * H(a_{1/2})/H_0).
@@ -596,12 +603,37 @@ export class ShbtWebGpuEngine {
         wasm.shbtwebgpuengine_clear_camera_override(this.__wbg_ptr);
     }
     /**
+    * UIIPM regime selector: 0 = Regime II (Autonomous), 1 = Regime I (Coupled).
+    * @param {number} regime
+    */
+    set_projection_regime(regime) {
+        wasm.shbtwebgpuengine_set_projection_regime(this.__wbg_ptr, regime);
+    }
+    /**
+    * Stinespring angle control `theta in [0, pi/2]` (clamped; NaN/Inf ignored).
+    * @param {number} theta_rad
+    */
+    set_stinespring_theta(theta_rad) {
+        wasm.shbtwebgpuengine_set_stinespring_theta(this.__wbg_ptr, theta_rad);
+    }
+    /**
     * Continuous torus-unwrap transition, 0.0 = comoving bulk,
     * 1.0 = flat boundary CFT torus [0, 2pi)^2.
     * @param {number} value
     */
     set_unwrap_transition(value) {
         wasm.shbtwebgpuengine_set_unwrap_transition(this.__wbg_ptr, value);
+    }
+    /**
+    * UIIPM read-only projection metadata: Stinespring angle
+    * `theta in [0, pi/2]` (clamped) and cobordism regime flag
+    * (0 base, 1 Regime I, 2 Regime II).  Streams into the sandbox GET
+    * uniform without altering any existing shader behavior.
+    * @param {number} theta_rad
+    * @param {number} regime_flag
+    */
+    set_projection_channel(theta_rad, regime_flag) {
+        wasm.shbtwebgpuengine_set_projection_channel(this.__wbg_ptr, theta_rad, regime_flag);
     }
     /**
     * Write one 128-byte SHBT-MMIO telemetry frame into the GPU uniform
@@ -644,6 +676,14 @@ export class ShbtWebGpuEngine {
     get_current_scale_factor() {
         const ret = wasm.shbtwebgpuengine_get_current_scale_factor(this.__wbg_ptr);
         return ret;
+    }
+    /**
+    * UIIPM `ProjectionAuditCAbi` summary + live angle/regime as a JS object.
+    * @returns {any}
+    */
+    projection_audit_summary() {
+        const ret = wasm.shbtwebgpuengine_projection_audit_summary(this.__wbg_ptr);
+        return takeObject(ret);
     }
     /**
     * Clear density textures, potential grids, and seed defect buffers to pristine state.
@@ -1024,10 +1064,26 @@ export class WasmShbtEngine {
         }
     }
     /**
+    * Set the read-only Stinespring angle / regime metadata on the ledger.
+    * @param {number} theta_rad
+    * @param {number} regime_flag
+    */
+    set_projection_channel(theta_rad, regime_flag) {
+        wasm.wasmshbtengine_set_projection_channel(this.__wbg_ptr, theta_rad, regime_flag);
+    }
+    /**
     * @returns {number}
     */
     get_particle_buffer_ptr() {
         const ret = wasm.wasmshbtengine_get_particle_buffer_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+    * Zero-copy pointer to the 80-byte UIIPM `ProjectionAuditCAbi` summary.
+    * @returns {number}
+    */
+    get_projection_audit_ptr() {
+        const ret = wasm.wasmshbtengine_get_projection_audit_ptr(this.__wbg_ptr);
         return ret >>> 0;
     }
     /**
@@ -1036,6 +1092,15 @@ export class WasmShbtEngine {
     get_seed_buffer_byte_len() {
         const ret = wasm.wasmshbtengine_get_seed_buffer_byte_len(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+    * `WasmShbtEngine::projection_audit_summary() -> JsValue` returning the
+    * UIIPM summary as a JS object (wasm32 only).
+    * @returns {any}
+    */
+    projection_audit_summary() {
+        const ret = wasm.wasmshbtengine_projection_audit_summary(this.__wbg_ptr);
+        return takeObject(ret);
     }
     /**
     * @returns {number}
@@ -1050,6 +1115,34 @@ export class WasmShbtEngine {
     get_particle_buffer_byte_len() {
         const ret = wasm.wasmshbtengine_get_particle_buffer_byte_len(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+    * @returns {number}
+    */
+    get_projection_audit_byte_len() {
+        const ret = wasm.wasmshbtengine_get_projection_audit_byte_len(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+    * JSON view of the UIIPM summary plus the read-only Stinespring angle
+    * and cobordism-regime metadata carried by the `HorizonLedger`.
+    * @returns {string}
+    */
+    projection_audit_summary_json() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const retptr = wasm.__wbindgen_add_to_stack_pointer(-16);
+            wasm.wasmshbtengine_projection_audit_summary_json(retptr, this.__wbg_ptr);
+            var r0 = getInt32Memory0()[retptr / 4 + 0];
+            var r1 = getInt32Memory0()[retptr / 4 + 1];
+            deferred1_0 = r0;
+            deferred1_1 = r1;
+            return getStringFromWasm0(r0, r1);
+        } finally {
+            wasm.__wbindgen_add_to_stack_pointer(16);
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
     }
     /**
     * @returns {number}
@@ -1108,12 +1201,12 @@ function __wbg_get_imports() {
         const ret = getStringFromWasm0(arg0, arg1);
         return addHeapObject(ret);
     };
+    imports.wbg.__wbindgen_object_drop_ref = function(arg0) {
+        takeObject(arg0);
+    };
     imports.wbg.__wbg_shbtwebgpuengine_new = function(arg0) {
         const ret = ShbtWebGpuEngine.__wrap(arg0);
         return addHeapObject(ret);
-    };
-    imports.wbg.__wbindgen_object_drop_ref = function(arg0) {
-        takeObject(arg0);
     };
     imports.wbg.__wbindgen_object_clone_ref = function(arg0) {
         const ret = getObject(arg0);
@@ -1346,12 +1439,12 @@ function __wbg_get_imports() {
         const ret = getObject(arg0) === undefined;
         return ret;
     };
-    imports.wbg.__wbg_gpu_60b5eb17eb957854 = function(arg0) {
-        const ret = getObject(arg0).gpu;
-        return addHeapObject(ret);
-    };
     imports.wbg.__wbg_WorkerGlobalScope_9af0f1983cb2092e = function(arg0) {
         const ret = getObject(arg0).WorkerGlobalScope;
+        return addHeapObject(ret);
+    };
+    imports.wbg.__wbg_gpu_60b5eb17eb957854 = function(arg0) {
+        const ret = getObject(arg0).gpu;
         return addHeapObject(ret);
     };
     imports.wbg.__wbg_unmap_f3d18e3fe556feaf = function(arg0) {
@@ -1808,7 +1901,7 @@ function __wbg_get_imports() {
                 const a = state0.a;
                 state0.a = 0;
                 try {
-                    return __wbg_adapter_428(a, state0.b, arg0, arg1);
+                    return __wbg_adapter_438(a, state0.b, arg0, arg1);
                 } finally {
                     state0.a = a;
                 }
@@ -1861,6 +1954,10 @@ function __wbg_get_imports() {
         const ret = result;
         return ret;
     };
+    imports.wbg.__wbg_parse_66d1801634e099ac = function() { return handleError(function (arg0, arg1) {
+        const ret = JSON.parse(getStringFromWasm0(arg0, arg1));
+        return addHeapObject(ret);
+    }, arguments) };
     imports.wbg.__wbg_set_1f9b04f170055d33 = function() { return handleError(function (arg0, arg1, arg2) {
         const ret = Reflect.set(getObject(arg0), getObject(arg1), getObject(arg2));
         return ret;
@@ -1879,12 +1976,12 @@ function __wbg_get_imports() {
         getInt32Memory0()[arg0 / 4 + 1] = len1;
         getInt32Memory0()[arg0 / 4 + 0] = ptr1;
     };
-    imports.wbg.__wbindgen_closure_wrapper803 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 253, __wbg_adapter_26);
+    imports.wbg.__wbindgen_closure_wrapper989 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 271, __wbg_adapter_26);
         return addHeapObject(ret);
     };
-    imports.wbg.__wbindgen_closure_wrapper1209 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 259, __wbg_adapter_29);
+    imports.wbg.__wbindgen_closure_wrapper1275 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 277, __wbg_adapter_29);
         return addHeapObject(ret);
     };
 
