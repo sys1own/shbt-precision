@@ -268,6 +268,8 @@ struct VertexOutput {
     // Normalized incubation density ratio n_local/mean written by
     // cs_advance_particles (Thm 9.13 cyan precursor glow).
     @location(13) n_local: f32,
+    // Depth-slab weight (thin projection slab through the box centre).
+    @location(14) slab_w: f32,
 };
 
 struct GBufferOutput {
@@ -324,6 +326,14 @@ fn vs_particle_billboard(
     }
 
     var clip = camera.view_proj * vec4<f32>(world, 1.0);
+
+    // Thin projection slab: a full-box line-of-sight integral (~30 cells deep)
+    // averages the web away, so the visible matter is the Gaussian slab of
+    // thickness ~box/4 centred on the box centre (distance |cam - origin|).
+    // Outside ~2.2 sigma the particle is culled before rasterisation.
+    let slab_sigma = 0.22 * camera.params.y;
+    let slab_u = (clip.w - length(camera.aux.xyz)) / slab_sigma;
+    let slab_w = exp(-slab_u * slab_u);
 
     let z_cam = camera.params.w;
     let branch_hash = fract(sin(f32(instance_index) * 12.9898) * 43758.5453);
@@ -421,6 +431,10 @@ fn vs_particle_billboard(
     out.channel = p.channel;
     out.charge_flags = p.charge_flags;
     out.n_local = rho_b;
+    out.slab_w = slab_w;
+    if (slab_w < 0.008 && z_cam < 30.0 && seed_glow <= 0.0) {
+        out.clip_position = vec4<f32>(0.0, 0.0, -2.0, 1.0);
+    }
 
     // Relativistic Doppler beaming: line-of-sight velocity beta_los,
     // Doppler factor D = sqrt(1 - beta^2) / (1 - beta_los), cubic
@@ -505,8 +519,10 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     let kappa_abs = 0.045;
     let d_tau = kappa_abs * delta_b;
     let self_absorbed_lum = 1.0 - exp(-d_tau);
-    let emission_measure = rho_b * rho_b / (1.0 + 0.02 * rho_b * rho_b);
-    let compressed_lum = void_weight * 0.06 * emission_measure + 0.0 * self_absorbed_lum;
+    let rho3 = rho_b * rho_b * rho_b;
+    let emission_measure = rho3 / (1.0 + 0.01 * rho3);
+    let slab_gain = select(1.0, in.slab_w, z < 30.0);
+    let compressed_lum = void_weight * 0.13 * emission_measure * slab_gain + 0.0 * self_absorbed_lum;
 
     // Unified cohesive astrophysical palette:
     // - Diffuse gas & filament envelopes (warm neutral amber)
