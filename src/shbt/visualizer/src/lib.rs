@@ -3322,6 +3322,9 @@ impl ShbtWebGpuEngine {
         target: Option<&TextureView>,
     ) {
         self.drain_seed_readback();
+        // Physical step <=> the cosmic clock advanced. Render-only frames (Delta tau = 0) never
+        // touch the particle table, the density / pressure grids or the seed ledger.
+        let evolve = dtau > 0.0 && da > 0.0;
 
         let frame = encode_mmio_frame(
             self.frame_index,
@@ -3385,7 +3388,6 @@ impl ShbtWebGpuEngine {
         // Physical seed-ledger clock. `evolve` <=> the cosmic clock advanced (Delta tau > 0); the
         // whole emergence / ledger pipeline is a pure function of the evolved particle state, the
         // epoch and this Delta t, and is skipped (exact no-op) otherwise.
-        let evolve = dtau > 0.0 && da > 0.0;
         let a_end = (a_now + da).max(1.0e-6);
         let a_half_p = 0.5 * (a_now + a_end);
         let h_half = units::CosmologicalContext::h_of_z(1.0 / a_half_p as f64 - 1.0).max(1.0e-6) as f32;
@@ -3518,16 +3520,19 @@ impl ShbtWebGpuEngine {
             .write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&camera));
 
         // Per-frame zero-fill of the condensation registers.
-        let zeros = vec![0u8; (GRID_DIM * GRID_DIM * GRID_DIM * 4) as usize];
-        self.queue.write_buffer(&self.grid_density_buffer, 0, &zeros);
-        // shbt10: atomic hydro deposition grids are cleared per frame;
-        // the dark ledger persists (time-integrated Stinespring record).
-        self.queue
-            .write_buffer(&self.rho_tot_atomic_buffer, 0, &zeros);
-        self.queue
-            .write_buffer(&self.rho_baryon_atomic_buffer, 0, &zeros);
-        self.queue
-            .write_buffer(&self.tracking_state_buffer, 0, &[0u8; 16]);
+        // (physical steps only: render frames keep the grids of the last step)
+        if evolve {
+            let zeros = vec![0u8; (GRID_DIM * GRID_DIM * GRID_DIM * 4) as usize];
+            self.queue.write_buffer(&self.grid_density_buffer, 0, &zeros);
+            // shbt10: atomic hydro deposition grids are cleared per step;
+            // the dark ledger persists (time-integrated Stinespring record).
+            self.queue
+                .write_buffer(&self.rho_tot_atomic_buffer, 0, &zeros);
+            self.queue
+                .write_buffer(&self.rho_baryon_atomic_buffer, 0, &zeros);
+            self.queue
+                .write_buffer(&self.tracking_state_buffer, 0, &[0u8; 16]);
+        }
         self.queue.write_buffer(
             &self.tether_indirect_buffer,
             0,
@@ -3764,7 +3769,7 @@ impl ShbtWebGpuEngine {
             .create_command_encoder(&CommandEncoderDescriptor {
                 label: Some("frame encoder"),
             });
-        if epoch_active {
+        if epoch_active && evolve {
             let (g0, g1) = self.compute_bind_group();
             // shbt10 continuum hydro: fixed-point CIC deposit, then the thermodynamic pressure field
             // p_gas = norm*T_b(z)*rho_b before the KDK kick interpolates its central differences.
@@ -3783,10 +3788,7 @@ impl ShbtWebGpuEngine {
             // True KDK with PM self-gravity: solve the field at x_n -> kick 1 + drift -> re-solve at
             // x_{n+1} -> kick 2. With dtau = 0 (settle / paused frames) the PM solves are skipped and
             // the kicks vanish, so the particle state is untouched.
-            let evolve = dtau > 0.0;
-            if evolve {
-                self.encode_pm_solve(&mut encoder);
-            }
+            self.encode_pm_solve(&mut encoder);
             {
                 let mut cpass = encoder.begin_compute_pass(&ComputePassDescriptor {
                     label: Some("nbody_pm kick-1 + drift"),
@@ -3797,9 +3799,7 @@ impl ShbtWebGpuEngine {
                 cpass.set_pipeline(&self.compute_pipeline);
                 cpass.dispatch_workgroups((self.num_particles + 255) / 256, 1, 1);
             }
-            if evolve {
-                self.encode_pm_solve(&mut encoder);
-            }
+            self.encode_pm_solve(&mut encoder);
             {
                 let mut cpass = encoder.begin_compute_pass(&ComputePassDescriptor {
                     label: Some("nbody_pm kick-2"),
