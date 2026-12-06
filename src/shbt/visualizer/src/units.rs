@@ -352,6 +352,21 @@ pub fn kappa_get(f_load: f32) -> f32 {
     (1.0 / D_EFF_0) * (1.0 + C_EFF_OVER_D1 * f_load)
 }
 
+/// Expansion rate E(a) = H/H_0 of the Tier-1 growth ODE (`precision_cosmology.
+/// solve_shbt_2lpt_growth_factors`): flat LCDM with Omega_m = 0.315, no radiation. The PM integrator
+/// uses the same E so that Tier-2 linear growth reproduces Tier-1 D_1(a).
+#[inline(always)]
+pub fn e_growth(a: f64) -> f64 {
+    const OMEGA_M_GROWTH: f64 = 0.315;
+    (OMEGA_M_GROWTH / (a * a * a) + (1.0 - OMEGA_M_GROWTH)).sqrt()
+}
+
+/// Forward loading fraction inside the Tier-1 growth ODE (`f_load = 0.101866 a^3` for a >= 0.05).
+#[inline(always)]
+pub fn f_load_growth(a: f64) -> f64 {
+    if a < 0.05 { 0.0 } else { 0.101866 * a * a * a }
+}
+
 /// Default Tier-2 WebGPU visualizer architectural defaults.
 #[allow(dead_code)]
 pub const DEFAULT_BASE_SPLAT_RADIUS: f32 = 0.85;
@@ -497,12 +512,20 @@ impl MetrologyPipeline {
         base.powf(0.25) * scale_factor
     }
 
-    /// Calculate supercomoving conformal time step Delta tau strictly at the
-    /// midpoint scale factor a_{1/2} = a_n + 1/2 Delta a per Theorem 15:
-    /// Delta tau = Delta a / (a_{1/2}^{3/2} * H(a_{1/2}) / H_0)
+    /// Calculate the supercomoving conformal time step Delta tau at the midpoint scale factor
+    /// a_{1/2} = a_n + 1/2 Delta a (Martel-Shapiro, Theorem 15 / main.tex Eq. (supercomoving-dtau)):
+    ///
+    /// Delta tau = Delta a / (a_{1/2}^3 * E(a_{1/2})),    d tau = H_0 dt / a^2.
+    ///
+    /// The cube is essential: with x~' = p~ and p~' = -A(a) grad Phi~ the growing mode obeys the
+    /// Tier-1 ODE D'' + (3/a + E'/E) D' = (3 Omega_m / 2) (1 - 10/33 f_load) D / (a^5 E^2) exactly
+    /// only for d tau = da / (a^3 E). (A previous revision used a^{3/2}, which compressed the
+    /// z = 100 -> 0 budget from ~31.8 to ~1.5 and froze early growth.) `e_ratio` is the
+    /// expansion rate of the Tier-1 growth solver, see [`e_growth`].
     #[inline(always)]
-    pub fn calculate_conformal_time_step(da: f32, a_half: f32, h_ratio: f32) -> f32 {
-        da / (a_half.max(1e-4).powf(1.5) * h_ratio.max(1e-4))
+    pub fn calculate_conformal_time_step(da: f32, a_half: f32, e_ratio: f32) -> f32 {
+        let a = a_half.max(1e-4);
+        da / (a * a * a * e_ratio.max(1e-4))
     }
 
     /// Assemble the KDK uniform block. `a`/`a_next` bracket the current
@@ -527,7 +550,7 @@ impl MetrologyPipeline {
         let a_next = a + da;
         let a_half = a + 0.5 * da;
 
-        let dtau = Self::calculate_conformal_time_step(da, a_half, h_h0);
+        let dtau = Self::calculate_conformal_time_step(da, a_half, e_growth(a_half as f64) as f32);
         let half_dtau = 0.5 * dtau;
         let eps_soft = eta_soft / grid_size;
         let eps_soft_sq = eps_soft * eps_soft;

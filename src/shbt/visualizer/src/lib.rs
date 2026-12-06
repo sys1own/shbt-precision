@@ -430,6 +430,20 @@ pub struct ShbtWebGpuEngine {
     diag_power_pipeline: ComputePipeline,
     diag_phase_pipeline: ComputePipeline,
     compute_pipeline: ComputePipeline,
+    /// Second half of the true-KDK step (kick 2 after the PM field is re-solved at the drifted x).
+    advance_kick2_pipeline: ComputePipeline,
+    /// Particle-mesh self-gravity (pm_gravity.wgsl): deterministic fixed-point CIC deposit, separable
+    /// DFT Poisson solve with G(0) = 0, spectral gradient into the force_grid texture.
+    pm_bgl: BindGroupLayout,
+    pm_pipelines: Vec<ComputePipeline>,
+    pm_params_buffer: Buffer,
+    pm_dens_buffer: Buffer,
+    pm_wa_buffer: Buffer,
+    pm_wb_buffer: Buffer,
+    pm_rho_buffer: Buffer,
+    /// Validation mode: gravity only (PM); seed / GET / incubation / pressure channels and the
+    /// emergence passes are switched off.
+    pm_only: bool,
     render_pipeline: RenderPipeline,
     post_pipeline: RenderPipeline,
     bloom_pipeline: RenderPipeline,
@@ -1303,7 +1317,7 @@ impl ShbtWebGpuEngine {
             sample_count: 1,
             dimension: TextureDimension::D3,
             format: TextureFormat::Rgba16Float,
-            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
+            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST | TextureUsages::STORAGE_BINDING,
             view_formats: &[],
         });
         // Pure PM background field: a smooth, low-amplitude curl-free
@@ -1312,25 +1326,18 @@ impl ShbtWebGpuEngine {
         for z in 0..GRID_DIM {
             for y in 0..GRID_DIM {
                 for x in 0..GRID_DIM {
-                    let p = [
-                        x as f32 / GRID_DIM as f32,
-                        y as f32 / GRID_DIM as f32,
-                        z as f32 / GRID_DIM as f32,
-                    ];
                     let idx = (x + y * GRID_DIM + z * GRID_DIM * GRID_DIM) as usize;
+                    // rgb: gradient of the PM potential. It is zero until the first PM solve
+                    // (pm_gravity.wgsl) fills it from the evolved particle distribution; the former
+                    // static sinusoidal ripple injected a fixed box-scale (|m| <= 2) force pattern.
                     voxels[idx] = [
-                        (p[0] * 6.2831).sin() * (p[1] * 12.566).cos() * 0.02,
-                        (p[1] * 6.2831).sin() * (p[2] * 12.566).cos() * 0.02,
-                        (p[2] * 6.2831).sin() * (p[0] * 12.566).cos() * 0.02,
-                        // Alpha channel: projected mass density rho_proj
-                        // for the GET entropic force
-                        // F_GET = -kappa_GET * grad ln rho_proj (shbt8
-                        // Phase 1). Smooth positive proxy consistent
-                        // with the static PM potential; dynamic
-                        // condensation density lives in grid_density.
-                        1.0 + 0.25 * ((p[0] * 6.2831).cos() * (p[1] * 6.2831).cos()
-                            + (p[1] * 6.2831).cos() * (p[2] * 6.2831).cos()
-                            + (p[2] * 6.2831).cos() * (p[0] * 6.2831).cos()) / 3.0,
+                        0.0,
+                        0.0,
+                        0.0,
+                        // Alpha: evolved projected density rho/rho_bar for the GET entropic
+                        // channel (F_GET = -kappa_GET * grad ln rho_proj); uniform until the
+                        // first PM solve.
+                        1.0,
                     ];
                 }
             }
@@ -1932,6 +1939,44 @@ impl ShbtWebGpuEngine {
             module: &compute_shader,
             entry_point: "compute_thermodynamic_pressure",
         });
+        let advance_kick2_pipeline = device.create_compute_pipeline(&ComputePipelineDescriptor {
+            label: Some("nbody_pm kick-2 pipeline"),
+            layout: Some(&compute_pipeline_layout),
+            module: &compute_shader,
+            entry_point: "cs_advance_kick2",
+        });
+        let (pm_bgl, pm_pipelines) = Self::build_pm_pipelines(&device);
+        let pm_n3 = (GRID_DIM * GRID_DIM * GRID_DIM) as u64;
+        let pm_params_buffer = device.create_buffer(&BufferDescriptor {
+            label: Some("pm params"),
+            size: 16,
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let pm_dens_buffer = device.create_buffer(&BufferDescriptor {
+            label: Some("pm density (fixed point)"),
+            size: pm_n3 * 4,
+            usage: BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let pm_wa_buffer = device.create_buffer(&BufferDescriptor {
+            label: Some("pm work A"),
+            size: pm_n3 * 3 * 8,
+            usage: BufferUsages::STORAGE | BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let pm_wb_buffer = device.create_buffer(&BufferDescriptor {
+            label: Some("pm work B"),
+            size: pm_n3 * 3 * 8,
+            usage: BufferUsages::STORAGE | BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let pm_rho_buffer = device.create_buffer(&BufferDescriptor {
+            label: Some("pm projected density"),
+            size: pm_n3 * 4,
+            usage: BufferUsages::STORAGE | BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
 
         let (render_bgl, render_g1_bgl) = Self::build_render_layouts(&device);
         let render_shader = device.create_shader_module(ShaderModuleDescriptor {
@@ -2038,6 +2083,15 @@ impl ShbtWebGpuEngine {
             diag_power_pipeline,
             diag_phase_pipeline,
             compute_pipeline,
+            advance_kick2_pipeline,
+            pm_bgl,
+            pm_pipelines,
+            pm_params_buffer,
+            pm_dens_buffer,
+            pm_wa_buffer,
+            pm_wb_buffer,
+            pm_rho_buffer,
+            pm_only: false,
             render_pipeline,
             post_pipeline,
             bloom_pipeline,
@@ -2988,6 +3042,153 @@ impl ShbtWebGpuEngine {
         (g0, g1)
     }
 
+    /// WGSL prelude with the exact N = 32 twiddle table (f64 -> f32) for the separable DFT.
+    fn pm_twiddle_prelude() -> String {
+        let n = GRID_DIM as usize;
+        let lit = |v: f64| -> String {
+            let v = if v.abs() < 1.0e-12 { 0.0 } else { v };
+            let f = v as f32;
+            if f == 0.0 { "0.0".to_string() } else { format!("{:e}", f) }
+        };
+        let mut re = Vec::with_capacity(n);
+        let mut im = Vec::with_capacity(n);
+        for k in 0..n {
+            let ang = 2.0 * std::f64::consts::PI * (k as f64) / (n as f64);
+            re.push(lit(ang.cos()));
+            im.push(lit(ang.sin()));
+        }
+        format!(
+            "var<private> TW_RE: array<f32, {n}> = array<f32, {n}>({});\nvar<private> TW_IM: array<f32, {n}> = array<f32, {n}>({});\n",
+            re.join(", "),
+            im.join(", "),
+            n = n
+        )
+    }
+
+    fn build_pm_pipelines(device: &Device) -> (BindGroupLayout, Vec<ComputePipeline>) {
+        let storage = |binding: u32, read_only: bool| BindGroupLayoutEntry {
+            binding,
+            visibility: ShaderStages::COMPUTE,
+            ty: BindingType::Buffer {
+                ty: BufferBindingType::Storage { read_only },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let bgl = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+            label: Some("pm gravity layout"),
+            entries: &[
+                BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: ShaderStages::COMPUTE,
+                    ty: BindingType::Buffer {
+                        ty: BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                storage(1, true),
+                storage(2, false),
+                storage(3, false),
+                storage(4, false),
+                BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: ShaderStages::COMPUTE,
+                    ty: BindingType::StorageTexture {
+                        access: StorageTextureAccess::WriteOnly,
+                        format: TextureFormat::Rgba16Float,
+                        view_dimension: TextureViewDimension::D3,
+                    },
+                    count: None,
+                },
+                storage(6, false),
+            ],
+        });
+        let src = format!(
+            "{}{}",
+            Self::pm_twiddle_prelude(),
+            include_str!("shaders/pm_gravity.wgsl")
+        );
+        let module = device.create_shader_module(ShaderModuleDescriptor {
+            label: Some("pm_gravity.wgsl"),
+            source: ShaderSource::Wgsl(src.into()),
+        });
+        let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
+            label: Some("pm gravity pipeline layout"),
+            bind_group_layouts: &[&bgl],
+            push_constant_ranges: &[],
+        });
+        let names = [
+            "pm_clear", "pm_deposit", "pm_load", "fwd_x", "fwd_y", "fwd_z", "pm_greens", "inv_x",
+            "inv_y", "inv_z", "pm_store",
+        ];
+        let pipelines = names
+            .iter()
+            .map(|n| {
+                device.create_compute_pipeline(&ComputePipelineDescriptor {
+                    label: Some(n),
+                    layout: Some(&layout),
+                    module: &module,
+                    entry_point: n,
+                })
+            })
+            .collect();
+        (bgl, pipelines)
+    }
+
+    fn pm_bind_group(&self) -> BindGroup {
+        let force_view = self.force_tex.create_view(&TextureViewDescriptor::default());
+        self.device.create_bind_group(&BindGroupDescriptor {
+            label: Some("pm gravity bind group"),
+            layout: &self.pm_bgl,
+            entries: &[
+                BindGroupEntry { binding: 0, resource: self.pm_params_buffer.as_entire_binding() },
+                BindGroupEntry {
+                    binding: 1,
+                    resource: self.particle_buffers[self.buffer_index].as_entire_binding(),
+                },
+                BindGroupEntry { binding: 2, resource: self.pm_dens_buffer.as_entire_binding() },
+                BindGroupEntry { binding: 3, resource: self.pm_wa_buffer.as_entire_binding() },
+                BindGroupEntry { binding: 4, resource: self.pm_wb_buffer.as_entire_binding() },
+                BindGroupEntry { binding: 5, resource: BindingResource::TextureView(&force_view) },
+                BindGroupEntry { binding: 6, resource: self.pm_rho_buffer.as_entire_binding() },
+            ],
+        })
+    }
+
+    /// Encode one complete PM solve from the current particle positions into the force_grid texture.
+    /// Every stage is a fixed-order integer or per-output-element computation, so the field is a pure
+    /// function of the particle positions (no dependence on thread scheduling).
+    fn encode_pm_solve(&self, encoder: &mut CommandEncoder) {
+        let bg = self.pm_bind_group();
+        let n3 = GRID_DIM * GRID_DIM * GRID_DIM;
+        let wg = |n: u32| (n + 63) / 64;
+        let mut cpass = encoder.begin_compute_pass(&ComputePassDescriptor {
+            label: Some("pm gravity solve"),
+            timestamp_writes: None,
+        });
+        cpass.set_bind_group(0, &bg, &[]);
+        let plan: [(usize, u32); 11] = [
+            (0, wg(n3)),
+            (1, wg(self.num_particles)),
+            (2, wg(n3)),
+            (3, wg(n3)),
+            (4, wg(n3)),
+            (5, wg(n3)),
+            (6, wg(n3)),
+            (7, wg(3 * n3)),
+            (8, wg(3 * n3)),
+            (9, wg(3 * n3)),
+            (10, wg(n3)),
+        ];
+        for (i, groups) in plan {
+            cpass.set_pipeline(&self.pm_pipelines[i]);
+            cpass.dispatch_workgroups(groups, 1, 1);
+        }
+    }
+
     fn compute_bind_group(&self) -> (BindGroup, BindGroup) {
         let g0 = self.device.create_bind_group(&BindGroupDescriptor {
             label: Some("compute bind group"),
@@ -3320,14 +3521,25 @@ impl ShbtWebGpuEngine {
     /// Advance the simulation timeline by `dt_seconds` and run one
     /// emergence -> nbody -> dual-channel -> composite frame.
     pub fn step(&mut self, dt_seconds: f64, target: Option<&TextureView>) {
+        // The N-body integration is slaved to the cosmic clock: the scale-factor increment of this
+        // frame is exactly the increment of the timeline, Delta tau = Delta a / (a_{1/2}^3 E(a_{1/2})).
+        // A paused / pinned clock (Delta a = 0) therefore leaves every particle untouched.
+        let a_prev = 1.0 / (1.0 + self.redshift.max(-0.9999));
         self.redshift = self.timeline.advance(dt_seconds);
-        let a_now = (1.0 / (1.0 + self.redshift.max(-0.9999))) as f32;
+        let a_new = 1.0 / (1.0 + self.redshift.max(-0.9999));
+        let da = (a_new - a_prev).max(0.0);
+        let a_half = 0.5 * (a_prev + a_new);
         let h_h0 = units::CosmologicalContext::h_of_z(self.redshift) as f32;
-        let dt_code = (dt_seconds * self.timeline.speed * 3.0e8).min(0.05) as f32;
-        let dtau = dt_code;
-        let a_half_probe = a_now.max(1.0e-3);
-        let da = dtau * a_half_probe.powf(1.5) * h_h0;
-        self.step_with_params(a_now, da, dtau, h_h0, dt_seconds, target);
+        let dtau = if a_prev < 0.0099 || da <= 0.0 {
+            0.0
+        } else {
+            units::MetrologyPipeline::calculate_conformal_time_step(
+                da as f32,
+                a_half as f32,
+                units::e_growth(a_half) as f32,
+            )
+        };
+        self.step_with_params(a_prev as f32, da as f32, dtau, h_h0, dt_seconds, target);
     }
 
     /// Parameterized simulation step executing emergence and N-body PM compute passes,
@@ -3387,8 +3599,20 @@ impl ShbtWebGpuEngine {
         );
         cosmo.mean_cell_fixed = (self.mean_raw_total * 1048576.0
             / (GRID_DIM * GRID_DIM * GRID_DIM) as f64) as f32;
+        if self.pm_only {
+            // gravity-only validation: zero the SHBT-specific force channels
+            cosmo.kappa_get = 0.0;
+            cosmo.cs_sq_scaled = 0.0;
+            cosmo.pressure_norm = 0.0;
+            cosmo.inv_m_box_msun = 0.0;
+        }
         self.queue
             .write_buffer(&self.cosmo_buffer, 0, bytemuck::bytes_of(&cosmo));
+        self.queue.write_buffer(
+            &self.pm_params_buffer,
+            0,
+            bytemuck::cast_slice(&[self.num_particles, BOX_SIZE.to_bits(), 0u32, 0u32]),
+        );
 
         let eparams = EmergenceParams {
             grid_dim: GRID_DIM,
@@ -3687,7 +3911,7 @@ impl ShbtWebGpuEngine {
         // rebuild a clean lifecycle union each frame.
         encoder_a.clear_buffer(&self.active_seeds_buffer, 0, None);
         encoder_a.clear_buffer(&self.tracking_state_buffer, 16, Some((MAX_SEEDS * 4) as u64));
-        if epoch_active {
+        if epoch_active && !self.pm_only {
             let (g0, g1) = self.emergence_bind_groups();
             let mut cpass = encoder_a.begin_compute_pass(&ComputePassDescriptor {
                 label: Some("emergent condensation passes"),
@@ -3743,21 +3967,50 @@ impl ShbtWebGpuEngine {
             });
         if epoch_active {
             let (g0, g1) = self.compute_bind_group();
-            let mut cpass = encoder.begin_compute_pass(&ComputePassDescriptor {
-                label: Some("nbody_pm compute pass"),
-                timestamp_writes: None,
-            });
-            cpass.set_bind_group(0, &g0, &[]);
-            cpass.set_bind_group(1, &g1, &[]);
-            // shbt10 continuum hydro: fixed-point CIC deposit, then the
-            // thermodynamic pressure field p_gas = norm*T_b(z)*rho_b
-            // before the KDK kick interpolates its central differences.
-            cpass.set_pipeline(&self.hydro_deposit_pipeline);
-            cpass.dispatch_workgroups((self.num_particles + 255) / 256, 1, 1);
-            cpass.set_pipeline(&self.hydro_pressure_pipeline);
-            cpass.dispatch_workgroups((GRID_DIM + 3) / 4, (GRID_DIM + 3) / 4, (GRID_DIM + 3) / 4);
-            cpass.set_pipeline(&self.compute_pipeline);
-            cpass.dispatch_workgroups((self.num_particles + 255) / 256, 1, 1);
+            // shbt10 continuum hydro: fixed-point CIC deposit, then the thermodynamic pressure field
+            // p_gas = norm*T_b(z)*rho_b before the KDK kick interpolates its central differences.
+            {
+                let mut cpass = encoder.begin_compute_pass(&ComputePassDescriptor {
+                    label: Some("hydro pass"),
+                    timestamp_writes: None,
+                });
+                cpass.set_bind_group(0, &g0, &[]);
+                cpass.set_bind_group(1, &g1, &[]);
+                cpass.set_pipeline(&self.hydro_deposit_pipeline);
+                cpass.dispatch_workgroups((self.num_particles + 255) / 256, 1, 1);
+                cpass.set_pipeline(&self.hydro_pressure_pipeline);
+                cpass.dispatch_workgroups((GRID_DIM + 3) / 4, (GRID_DIM + 3) / 4, (GRID_DIM + 3) / 4);
+            }
+            // True KDK with PM self-gravity: solve the field at x_n -> kick 1 + drift -> re-solve at
+            // x_{n+1} -> kick 2. With dtau = 0 (settle / paused frames) the PM solves are skipped and
+            // the kicks vanish, so the particle state is untouched.
+            let evolve = dtau > 0.0;
+            if evolve {
+                self.encode_pm_solve(&mut encoder);
+            }
+            {
+                let mut cpass = encoder.begin_compute_pass(&ComputePassDescriptor {
+                    label: Some("nbody_pm kick-1 + drift"),
+                    timestamp_writes: None,
+                });
+                cpass.set_bind_group(0, &g0, &[]);
+                cpass.set_bind_group(1, &g1, &[]);
+                cpass.set_pipeline(&self.compute_pipeline);
+                cpass.dispatch_workgroups((self.num_particles + 255) / 256, 1, 1);
+            }
+            if evolve {
+                self.encode_pm_solve(&mut encoder);
+            }
+            {
+                let mut cpass = encoder.begin_compute_pass(&ComputePassDescriptor {
+                    label: Some("nbody_pm kick-2"),
+                    timestamp_writes: None,
+                });
+                cpass.set_bind_group(0, &g0, &[]);
+                cpass.set_bind_group(1, &g1, &[]);
+                cpass.set_pipeline(&self.advance_kick2_pipeline);
+                cpass.dispatch_workgroups((self.num_particles + 255) / 256, 1, 1);
+            }
         }
         // shbt9 sandbox GET backaction (causal_point_get.wgsl Pass 3):
         // user-dispatched observers pull + FDT-stabilize nearby particles.
@@ -4481,7 +4734,11 @@ impl ShbtWebGpuEngine {
         self.timeline.seek(z_n);
 
         let h_h0 = units::CosmologicalContext::h_of_z(z_n) as f32;
-        let dtau = units::MetrologyPipeline::calculate_conformal_time_step(da, a_half, h_h0);
+        let dtau = units::MetrologyPipeline::calculate_conformal_time_step(
+            da,
+            a_half,
+            units::e_growth(a_half as f64) as f32,
+        );
 
         self.deterministic_step = (self.deterministic_step + 1).min(5400);
         self.step_with_params(a_n as f32, da, dtau, h_h0, 1.0 / 60.0, None);
@@ -4660,7 +4917,11 @@ impl ShbtWebGpuEngine {
             // For a < 0.0099, conformal drift / kick is bypassed by epoch gating anyway
             0.0
         } else {
-            units::MetrologyPipeline::calculate_conformal_time_step(delta_a, a_half, h_h0)
+            units::MetrologyPipeline::calculate_conformal_time_step(
+                delta_a,
+                a_half,
+                units::e_growth(a_half as f64) as f32,
+            )
         };
 
         self.step_with_params(a_curr, delta_a, dtau, h_h0, 1.0 / 60.0, None);
@@ -5024,6 +5285,12 @@ impl ShbtWebGpuEngine {
         self.queue.write_buffer(&self.particle_buffers[0], 0, bytes);
         self.queue.write_buffer(&self.particle_buffers[1], 0, bytes);
         Ok(count as u32)
+    }
+
+    /// Enable / disable gravity-only validation mode (PM only).
+    #[wasm_bindgen]
+    pub fn set_pm_only(&mut self, on: bool) {
+        self.pm_only = on;
     }
 
     #[wasm_bindgen]
