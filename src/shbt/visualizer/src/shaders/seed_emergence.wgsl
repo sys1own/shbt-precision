@@ -568,63 +568,82 @@ fn solve_seed_potential(@builtin(global_invocation_id) id: vec3<u32>) {
 // ----------------------------------------------------------------------------
 // PASS 3: Temporal Continuity & Inter-Frame Seed Tracking Kernel
 // ----------------------------------------------------------------------------
+// Phase A: nearest previous defect (minimum image) per candidate. The result is parked in the
+// candidate record (dynamics.y = matched prev slot or -1, dynamics.z = distance) for phase B.
 @compute @workgroup_size(64, 1, 1)
 fn cs_temporal_tracking(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let cand_idx = global_id.x;
     let total_candidates = min(atomicLoad(&tracking_state.candidate_count), SEED_POOL_CAP);
-
     if (cand_idx >= total_candidates) {
         return;
     }
-
-    let cand = seed_candidates[cand_idx];
-    let cand_pos = cand.position.xyz;
-    let cand_mass = cand.dynamics.x;
-
-    var matched_id: f32 = -1.0;
-    var matched_prev: u32 = 0xFFFFFFFFu;
+    let cand_pos = seed_candidates[cand_idx].position.xyz;
+    var matched_prev: f32 = -1.0;
     var min_dist: f32 = params.track_radius;
-    var prev_mass: f32 = 0.0;
-
-    // Minimum image distance matching against the previous frame pool.
     for (var i = 0u; i < SEED_POOL_CAP; i = i + 1u) {
         let prev = prev_seeds[i];
         if (prev.position.w > 0.5) {
             var diff = abs(cand_pos - prev.position.xyz);
             diff = min(diff, vec3<f32>(params.box_size) - diff);
             let dist = length(diff);
-
             if (dist < min_dist) {
                 min_dist = dist;
-                matched_id = prev.dynamics.w;
-                prev_mass = prev.dynamics.x;
-                matched_prev = i;
+                matched_prev = f32(i);
             }
         }
     }
+    seed_candidates[cand_idx].dynamics.y = matched_prev;
+    seed_candidates[cand_idx].dynamics.z = min_dist;
+}
 
-    if (matched_id < 0.0) {
-        matched_id = f32(cand_idx + 100u);
-        prev_mass = cand_mass;
-    } else {
-        // Stage-B lifecycle claim (shbt13): mark the consumed prev entry
-        // so the carry pass does not re-inject it.
-        atomicStore(&tracking_state.prev_claimed[matched_prev], 1u);
+// Phase B: one-to-one assignment. A previous defect is inherited by exactly one candidate (the
+// nearest, ties -> lowest cell-ordered index); other candidates that detect the same basin are
+// redundant detections and are dropped, so a defect's mass is never double counted. Candidates
+// with no previous defect inside the tracking radius become new defects.
+@compute @workgroup_size(64, 1, 1)
+fn cs_track_resolve(@builtin(global_invocation_id) global_id: vec3<u32>) {
+    let cand_idx = global_id.x;
+    let total_candidates = min(atomicLoad(&tracking_state.candidate_count), SEED_POOL_CAP);
+    if (cand_idx >= total_candidates) {
+        return;
+    }
+    let cand = seed_candidates[cand_idx];
+    let cand_pos = cand.position.xyz;
+    let cand_mass = cand.dynamics.x;
+    let mp = cand.dynamics.y;
+    let my_dist = cand.dynamics.z;
+
+    var matched_id: f32 = f32(cand_idx + 100u);
+    var prev_mass: f32 = cand_mass;
+    if (mp >= 0.0) {
+        for (var j = 0u; j < total_candidates; j = j + 1u) {
+            if (j != cand_idx && seed_candidates[j].dynamics.y == mp) {
+                let dj = seed_candidates[j].dynamics.z;
+                if (dj < my_dist || (dj == my_dist && j < cand_idx)) {
+                    // redundant detection of an already inherited defect: dead slot
+                    active_seeds[cand_idx].position = vec4<f32>(cand_pos, 0.0);
+                    active_seeds[cand_idx].dynamics = vec4<f32>(0.0);
+                    return;
+                }
+            }
+        }
+        let pi = u32(mp);
+        matched_id = prev_seeds[pi].dynamics.w;
+        prev_mass = prev_seeds[pi].dynamics.x;
+        atomicStore(&tracking_state.prev_claimed[pi], 1u);
     }
 
-    {
-        // Accretion carry-over: a persistent defect relaxes toward its basin content at the
-        // Delta t-weighted rate w = 1 - exp(-dt_phys / tau_relax) (host-computed from the cosmic
-        // clock). The mass is monotone (it only banks), is a pure function of the evolved state
-        // and Delta t, and Delta t = 0 leaves it exactly unchanged.
-        let accreted_mass = prev_mass + max(cand_mass - prev_mass, 0.0) * params.relax_weight;
-        let m_dot = (accreted_mass - prev_mass) / max(params.delta_t, 1.0e-6);
-        let p_debt = accreted_mass * params.landauer_rate;
+    // Accretion carry-over: a persistent defect relaxes toward its basin content at the
+    // Delta t-weighted rate w = 1 - exp(-dt_phys / tau_relax) (host-computed from the cosmic
+    // clock). The mass is monotone (it only banks), is a pure function of the evolved state
+    // and Delta t, and Delta t = 0 leaves it exactly unchanged.
+    let accreted_mass = prev_mass + max(cand_mass - prev_mass, 0.0) * params.relax_weight;
+    let m_dot = (accreted_mass - prev_mass) / max(params.delta_t, 1.0e-6);
+    let p_debt = accreted_mass * params.landauer_rate;
 
-        // output slot == candidate index (cell order): scheduling independent
-        active_seeds[cand_idx].position = vec4<f32>(cand_pos, 1.0);
-        active_seeds[cand_idx].dynamics = vec4<f32>(accreted_mass, m_dot, p_debt, matched_id);
-    }
+    // output slot == candidate index (cell order): scheduling independent
+    active_seeds[cand_idx].position = vec4<f32>(cand_pos, 1.0);
+    active_seeds[cand_idx].dynamics = vec4<f32>(accreted_mass, m_dot, p_debt, matched_id);
 }
 
 // ----------------------------------------------------------------------------

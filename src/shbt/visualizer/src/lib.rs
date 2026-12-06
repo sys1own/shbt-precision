@@ -415,6 +415,7 @@ pub struct ShbtWebGpuEngine {
     emergence_detect_pipeline: ComputePipeline,
     emergence_track_pipeline: ComputePipeline,
     emergence_compact_pipeline: ComputePipeline,
+    emergence_resolve_pipeline: ComputePipeline,
     // shbt13 Stage-3 lifecycle: carry + agglomerative merge passes.
     emergence_carry_pipeline: ComputePipeline,
     emergence_merge_pipeline: ComputePipeline,
@@ -793,9 +794,10 @@ impl ShbtWebGpuEngine {
         device: &Device,
         g0: &BindGroupLayout,
         g1: &BindGroupLayout,
+        entry: &str,
     ) -> ComputePipeline {
         let shader = device.create_shader_module(ShaderModuleDescriptor {
-            label: Some("seed_emergence.wgsl (compaction)"),
+            label: Some("seed_emergence.wgsl (extra entry)"),
             source: ShaderSource::Wgsl(include_str!("shaders/seed_emergence.wgsl").into()),
         });
         let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
@@ -804,10 +806,10 @@ impl ShbtWebGpuEngine {
             push_constant_ranges: &[],
         });
         device.create_compute_pipeline(&ComputePipelineDescriptor {
-            label: Some("candidate compaction"),
+            label: Some(entry),
             layout: Some(&layout),
             module: &shader,
-            entry_point: "cs_compact_candidates",
+            entry_point: entry,
         })
     }
 
@@ -1934,8 +1936,10 @@ impl ShbtWebGpuEngine {
             emergence_carry_pipeline,
             emergence_merge_pipeline,
         ) = Self::build_emergence_pipelines(&device, &emergence_g0_bgl, &emergence_g1_bgl);
-        let emergence_compact_pipeline =
-            Self::build_compact_pipeline(&device, &emergence_g0_bgl, &emergence_g1_bgl);
+        let emergence_compact_pipeline = Self::build_compact_pipeline(
+            &device, &emergence_g0_bgl, &emergence_g1_bgl, "cs_compact_candidates");
+        let emergence_resolve_pipeline = Self::build_compact_pipeline(
+            &device, &emergence_g0_bgl, &emergence_g1_bgl, "cs_track_resolve");
         let (sandbox_bgl, sandbox_get_pipeline) = Self::build_sandbox_pipeline(&device);
         let (diag_bgl, diag_clear_pipeline, diag_power_pipeline, diag_phase_pipeline) =
             Self::build_diag_pipelines(&device);
@@ -2102,6 +2106,7 @@ impl ShbtWebGpuEngine {
             emergence_detect_pipeline,
             emergence_track_pipeline,
             emergence_compact_pipeline,
+            emergence_resolve_pipeline,
             emergence_carry_pipeline,
             emergence_merge_pipeline,
             emergence_convo_pipeline,
@@ -3716,6 +3721,9 @@ impl ShbtWebGpuEngine {
             cpass.set_pipeline(&self.emergence_compact_pipeline);
             cpass.dispatch_workgroups(1, 1, 1);
             cpass.set_pipeline(&self.emergence_track_pipeline);
+            cpass.dispatch_workgroups((MAX_SEEDS as u32 + 63) / 64, 1, 1);
+            // Stage-A2: one-to-one inheritance (no double counting of a defect's mass).
+            cpass.set_pipeline(&self.emergence_resolve_pipeline);
             cpass.dispatch_workgroups((MAX_SEEDS as u32 + 63) / 64, 1, 1);
             // Stage-B: carry over unclaimed condensed defects.
             cpass.set_pipeline(&self.emergence_carry_pipeline);
