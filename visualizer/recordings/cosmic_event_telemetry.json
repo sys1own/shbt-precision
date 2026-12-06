@@ -33,6 +33,30 @@
         "hard": false
       },
       {
+        "name": "left-dock: control card below telemetry panel (gap >= 8 px)",
+        "pass": true,
+        "detail": "gap = 141.4 px",
+        "hard": true
+      },
+      {
+        "name": "left-dock: flush-left alignment (|dl| <= 1 px)",
+        "pass": true,
+        "detail": "hud.left = 10.0, controls.left = 10.0",
+        "hard": true
+      },
+      {
+        "name": "left-dock: control card inside viewport & <= 30% width",
+        "pass": true,
+        "detail": "bottom = 1070.0/1080, right = 336.0/1920",
+        "hard": true
+      },
+      {
+        "name": "left-dock: clear of top banner",
+        "pass": true,
+        "detail": "banner.left = 512.3, dock.right = 336.0",
+        "hard": true
+      },
+      {
         "name": "UIIPM theta_0 = 0.987855 rad",
         "pass": true,
         "detail": "'0.987855 rad'",
@@ -135,6 +159,30 @@
         "hard": true
       },
       {
+        "name": "left-dock: control card below telemetry panel (gap >= 8 px)",
+        "pass": true,
+        "detail": "gap = 141.4 px",
+        "hard": true
+      },
+      {
+        "name": "left-dock: flush-left alignment (|dl| <= 1 px)",
+        "pass": true,
+        "detail": "hud.left = 10.0, controls.left = 10.0",
+        "hard": true
+      },
+      {
+        "name": "left-dock: control card inside viewport & <= 30% width",
+        "pass": true,
+        "detail": "bottom = 1070.0/1080, right = 336.0/1920",
+        "hard": true
+      },
+      {
+        "name": "left-dock: clear of top banner",
+        "pass": true,
+        "detail": "banner.left = 494.0, dock.right = 336.0",
+        "hard": true
+      },
+      {
         "name": "UIIPM theta_0 = 0.987855 rad",
         "pass": true,
         "detail": "'0.987855 rad'",
@@ -191,7 +239,7 @@
     "z_target": 16.0,
     "z_hud": "16.00",
     "quench_pct": "69.70",
-    "landauer_gw": "6.0349e+15",
+    "landauer_gw": "1.1386e+16",
     "fps": "0.0",
     "uiipm_hud": {
       "#hud-stinespring-theta-val": "0.987855 rad",
@@ -205,6 +253,30 @@
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "left-dock: control card below telemetry panel (gap >= 8 px)",
+        "pass": true,
+        "detail": "gap = 158.7 px",
+        "hard": true
+      },
+      {
+        "name": "left-dock: flush-left alignment (|dl| <= 1 px)",
+        "pass": true,
+        "detail": "hud.left = 10.0, controls.left = 10.0",
+        "hard": true
+      },
+      {
+        "name": "left-dock: control card inside viewport & <= 30% width",
+        "pass": true,
+        "detail": "bottom = 1070.0/1080, right = 336.0/1920",
+        "hard": true
+      },
+      {
+        "name": "left-dock: clear of top banner",
+        "pass": true,
+        "detail": "banner.left = 498.8, dock.right = 336.0",
+        "hard": true
       },
       {
         "name": "UIIPM theta_0 = 0.987855 rad",
@@ -245,13 +317,13 @@
       {
         "name": "M_seed > 0",
         "pass": true,
-        "detail": "6.661e+12 M_sun",
+        "detail": "1.257e+13 M_sun",
         "hard": true
       },
       {
         "name": "P_debt > 0",
         "pass": true,
-        "detail": "6.035e+15 GW",
+        "detail": "1.139e+16 GW",
         "hard": true
       },
       {
@@ -266,11 +338,11 @@
       "lookback_gyr": 13.54673,
       "f_load": 0.00012681,
       "seedCount": 564,
-      "totalMass": 6661034000000,
-      "landauerDebt": 6034896000000000,
+      "totalMass": 12567440000000,
+      "landauerDebt": 11386100000000000,
       "active_caustics": 564,
-      "peak_shear": 0.439962,
-      "peak_convergence": 0.514898,
+      "peak_shear": 0.453051,
+      "peak_convergence": 0.52334,
       "max_einstein_radius": 0.085,
       "horizon_frozen": false,
       "stinespringThetaRad": 0.98785502,
@@ -287,7 +359,7 @@
     "z_target": 3.86,
     "z_hud": "3.860",
     "quench_pct": "69.70",
-    "landauer_gw": "9.2373e+15",
+    "landauer_gw": "1.3247e+16",
     "fps": "0.0",
     "uiipm_hud": {
       "#hud-stinespring-theta-val": "0.987855 rad",
@@ -301,6 +373,30 @@
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "left-dock: control card below telemetry panel (gap >= 8 px)",
+        "pass": true,
+        "detail": "gap = 158.7 px",
+        "hard": true
+      },
+      {
+        "name": "left-dock: flush-left alignment (|dl| <= 1 px)",
+        "pass": true,
+        "detail": "hud.left = 10.0, controls.left = 10.0",
+        "hard": true
+      },
+      {
+        "name": "left-dock: control card inside viewport & <= 30% width",
+        "pass": true,
+        "detail": "bottom = 1070.0/1080, right = 336.0/1920",
+        "hard": true
+      },
+      {
+        "name": "left-dock: clear of top banner",
+        "pass": true,
+        "detail": "banner.left = 532.7, dock.right = 336.0",
+        "hard": true
       },
       {
         "name": "UIIPM theta_0 = 0.987855 rad",
@@ -356,11 +452,11 @@
       "lookback_gyr": 12.19072,
       "f_load": 0.00287308,
       "seedCount": 983,
-      "totalMass": 10195710000000,
-      "landauerDebt": 9237317000000000,
+      "totalMass": 14621560000000,
+      "landauerDebt": 13247140000000000,
       "active_caustics": 983,
-      "peak_shear": 0.393612,
-      "peak_convergence": 0.536128,
+      "peak_shear": 0.397093,
+      "peak_convergence": 0.657088,
       "max_einstein_radius": 0.085,
       "horizon_frozen": false,
       "stinespringThetaRad": 0.98785502,
@@ -377,7 +473,7 @@
     "z_target": 3.0,
     "z_hud": "3.000",
     "quench_pct": "69.70",
-    "landauer_gw": "1.0669e+16",
+    "landauer_gw": "1.1422e+16",
     "fps": "0.0",
     "uiipm_hud": {
       "#hud-stinespring-theta-val": "0.987855 rad",
@@ -395,13 +491,37 @@
       {
         "name": "landauer_debt > 5e11 GW",
         "pass": true,
-        "detail": "1.067e+16 GW",
+        "detail": "1.142e+16 GW",
         "hard": true
       },
       {
         "name": "quench = 69.7 +/- 1.0",
         "pass": true,
         "detail": "69.70%",
+        "hard": true
+      },
+      {
+        "name": "left-dock: control card below telemetry panel (gap >= 8 px)",
+        "pass": true,
+        "detail": "gap = 158.7 px",
+        "hard": true
+      },
+      {
+        "name": "left-dock: flush-left alignment (|dl| <= 1 px)",
+        "pass": true,
+        "detail": "hud.left = 10.0, controls.left = 10.0",
+        "hard": true
+      },
+      {
+        "name": "left-dock: control card inside viewport & <= 30% width",
+        "pass": true,
+        "detail": "bottom = 1070.0/1080, right = 336.0/1920",
+        "hard": true
+      },
+      {
+        "name": "left-dock: clear of top banner",
+        "pass": true,
+        "detail": "banner.left = 528.6, dock.right = 336.0",
         "hard": true
       },
       {
@@ -458,11 +578,11 @@
       "lookback_gyr": 11.65234,
       "f_load": 0.00464599,
       "seedCount": 1024,
-      "totalMass": 11776010000000,
-      "landauerDebt": 10669070000000000,
+      "totalMass": 12606520000000,
+      "landauerDebt": 11421510000000000,
       "active_caustics": 1024,
-      "peak_shear": 0.378877,
-      "peak_convergence": 0.610174,
+      "peak_shear": 0.464144,
+      "peak_convergence": 0.539975,
       "max_einstein_radius": 0.085,
       "horizon_frozen": false,
       "stinespringThetaRad": 0.98785502,
@@ -479,7 +599,7 @@
     "z_target": 1.0,
     "z_hud": "1.000",
     "quench_pct": "69.70",
-    "landauer_gw": "1.0152e+16",
+    "landauer_gw": "1.0129e+16",
     "fps": "0.0",
     "uiipm_hud": {
       "#hud-stinespring-theta-val": "0.987855 rad",
@@ -493,6 +613,30 @@
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "left-dock: control card below telemetry panel (gap >= 8 px)",
+        "pass": true,
+        "detail": "gap = 158.7 px",
+        "hard": true
+      },
+      {
+        "name": "left-dock: flush-left alignment (|dl| <= 1 px)",
+        "pass": true,
+        "detail": "hud.left = 10.0, controls.left = 10.0",
+        "hard": true
+      },
+      {
+        "name": "left-dock: control card inside viewport & <= 30% width",
+        "pass": true,
+        "detail": "bottom = 1070.0/1080, right = 336.0/1920",
+        "hard": true
+      },
+      {
+        "name": "left-dock: clear of top banner",
+        "pass": true,
+        "detail": "banner.left = 528.6, dock.right = 336.0",
+        "hard": true
       },
       {
         "name": "UIIPM theta_0 = 0.987855 rad",
@@ -539,7 +683,7 @@
       {
         "name": "gamma_max > 0.05",
         "pass": true,
-        "detail": "0.4093",
+        "detail": "0.3873",
         "hard": true
       },
       {
@@ -554,11 +698,11 @@
       "lookback_gyr": 7.94987,
       "f_load": 0.02449395,
       "seedCount": 1024,
-      "totalMass": 11205470000000,
-      "landauerDebt": 10152150000000000,
+      "totalMass": 11180340000000,
+      "landauerDebt": 10129390000000000,
       "active_caustics": 1024,
-      "peak_shear": 0.409306,
-      "peak_convergence": 0.681211,
+      "peak_shear": 0.387342,
+      "peak_convergence": 0.653576,
       "max_einstein_radius": 0.085,
       "horizon_frozen": false,
       "stinespringThetaRad": 0.98785502,
@@ -575,7 +719,7 @@
     "z_target": 0.55,
     "z_hud": "0.5500",
     "quench_pct": "69.70",
-    "landauer_gw": "9.9361e+15",
+    "landauer_gw": "9.0031e+15",
     "fps": "0.0",
     "uiipm_hud": {
       "#hud-stinespring-theta-val": "0.987855 rad",
@@ -589,6 +733,30 @@
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "left-dock: control card below telemetry panel (gap >= 8 px)",
+        "pass": true,
+        "detail": "gap = 158.7 px",
+        "hard": true
+      },
+      {
+        "name": "left-dock: flush-left alignment (|dl| <= 1 px)",
+        "pass": true,
+        "detail": "hud.left = 10.0, controls.left = 10.0",
+        "hard": true
+      },
+      {
+        "name": "left-dock: control card inside viewport & <= 30% width",
+        "pass": true,
+        "detail": "bottom = 1070.0/1080, right = 336.0/1920",
+        "hard": true
+      },
+      {
+        "name": "left-dock: clear of top banner",
+        "pass": true,
+        "detail": "banner.left = 528.6, dock.right = 336.0",
+        "hard": true
       },
       {
         "name": "UIIPM theta_0 = 0.987855 rad",
@@ -641,7 +809,7 @@
       {
         "name": "gamma_max > 0.05",
         "pass": true,
-        "detail": "0.4569",
+        "detail": "0.4724",
         "hard": true
       },
       {
@@ -656,11 +824,11 @@
       "lookback_gyr": 5.563979,
       "f_load": 0.0431655,
       "seedCount": 1024,
-      "totalMass": 10966990000000,
-      "landauerDebt": 9936091000000000,
+      "totalMass": 9937151000000,
+      "landauerDebt": 9003059000000000,
       "active_caustics": 1024,
-      "peak_shear": 0.456922,
-      "peak_convergence": 0.683334,
+      "peak_shear": 0.472358,
+      "peak_convergence": 0.581158,
       "max_einstein_radius": 0.085,
       "horizon_frozen": false,
       "stinespringThetaRad": 0.98785502,
@@ -677,7 +845,7 @@
     "z_target": 0.0,
     "z_hud": "0.000",
     "quench_pct": "69.70",
-    "landauer_gw": "9.3363e+15",
+    "landauer_gw": "8.2920e+15",
     "fps": "0.0",
     "uiipm_hud": {
       "#hud-stinespring-theta-val": "0.987855 rad",
@@ -691,6 +859,30 @@
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "left-dock: control card below telemetry panel (gap >= 8 px)",
+        "pass": true,
+        "detail": "gap = 158.7 px",
+        "hard": true
+      },
+      {
+        "name": "left-dock: flush-left alignment (|dl| <= 1 px)",
+        "pass": true,
+        "detail": "hud.left = 10.0, controls.left = 10.0",
+        "hard": true
+      },
+      {
+        "name": "left-dock: control card inside viewport & <= 30% width",
+        "pass": true,
+        "detail": "bottom = 1070.0/1080, right = 336.0/1920",
+        "hard": true
+      },
+      {
+        "name": "left-dock: clear of top banner",
+        "pass": true,
+        "detail": "banner.left = 481.9, dock.right = 336.0",
+        "hard": true
       },
       {
         "name": "UIIPM theta_0 = 0.987855 rad",
@@ -752,11 +944,11 @@
       "lookback_gyr": 0,
       "f_load": 0.10186786,
       "seedCount": 1024,
-      "totalMass": 10304980000000,
-      "landauerDebt": 9336314000000000,
+      "totalMass": 9152308000000,
+      "landauerDebt": 8291991000000000,
       "active_caustics": 1024,
-      "peak_shear": 0.477947,
-      "peak_convergence": 0.649177,
+      "peak_shear": 0.38083,
+      "peak_convergence": 0.679389,
       "max_einstein_radius": 0.085,
       "horizon_frozen": false,
       "stinespringThetaRad": 0.98785502,
@@ -769,11 +961,11 @@
   },
   {
     "milestone": 8,
-    "label": "de Sitter acceleration voids",
-    "z_target": -0.7,
-    "z_hud": "-0.7000",
+    "label": "mature cosmic web (14.0 Gyr)",
+    "z_target": -0.014218788921179,
+    "z_hud": "-0.01422",
     "quench_pct": "69.70",
-    "landauer_gw": "8.8903e+15",
+    "landauer_gw": "7.7690e+15",
     "fps": "0.0",
     "uiipm_hud": {
       "#hud-stinespring-theta-val": "0.987855 rad",
@@ -787,6 +979,180 @@
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "left-dock: control card below telemetry panel (gap >= 8 px)",
+        "pass": true,
+        "detail": "gap = 158.7 px",
+        "hard": true
+      },
+      {
+        "name": "left-dock: flush-left alignment (|dl| <= 1 px)",
+        "pass": true,
+        "detail": "hud.left = 10.0, controls.left = 10.0",
+        "hard": true
+      },
+      {
+        "name": "left-dock: control card inside viewport & <= 30% width",
+        "pass": true,
+        "detail": "bottom = 1070.0/1080, right = 336.0/1920",
+        "hard": true
+      },
+      {
+        "name": "left-dock: clear of top banner",
+        "pass": true,
+        "detail": "banner.left = 481.9, dock.right = 336.0",
+        "hard": true
+      },
+      {
+        "name": "UIIPM theta_0 = 0.987855 rad",
+        "pass": true,
+        "detail": "'0.987855 rad'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM split 10/33 : 23/33",
+        "pass": true,
+        "detail": "'10/33 : 23/33'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM Regime II (dC_int = 0)",
+        "pass": true,
+        "detail": "'Regime II (\u0394Cint = 0)'",
+        "hard": true
+      },
+      {
+        "name": "UIIPM d_fr = 0 | 0x00 | 12/12 PASS",
+        "pass": true,
+        "detail": "'\u0394fr = 0 | 0x00 | 12/12 PASS'",
+        "hard": true
+      },
+      {
+        "name": "hud_json UIIPM fields (theta_0, 10/33, Regime II, mask 0)",
+        "pass": true,
+        "detail": "theta=0.98785502 etaA=0.303030303 regime=Regime II (Autonomous) mask=0",
+        "hard": true
+      },
+      {
+        "name": "cosmic age = 14.0 +/- 0.05 Gyr",
+        "pass": true,
+        "detail": "13.9994 Gyr",
+        "hard": true
+      },
+      {
+        "name": "Horizon Bar reads 'Cosmic Age: 14.0 Gyr'",
+        "pass": true,
+        "detail": "'Cosmic Age: 14.0 Gyr (Lookback: -0.208 Gyr)'",
+        "hard": true
+      },
+      {
+        "name": "z small & negative (t(z) = 14.0 +/- 0.05 Gyr)",
+        "pass": true,
+        "detail": "z_hud = -0.0142 (target -0.014219), t(z_hud) = 14.0000 Gyr",
+        "hard": true
+      },
+      {
+        "name": "f_load in [0.10, 0.12]",
+        "pass": true,
+        "detail": "0.10445431",
+        "hard": true
+      },
+      {
+        "name": "active_seeds > 0",
+        "pass": true,
+        "detail": "1024 seeds",
+        "hard": true
+      },
+      {
+        "name": "R_adm > 0 (observer set active, not frozen)",
+        "pass": true,
+        "detail": "R_adm = 1009, horizon_frozen = False",
+        "hard": true
+      },
+      {
+        "name": "caustic:seed 1:1 parity",
+        "pass": true,
+        "detail": "1024 caustics vs 1024 seeds",
+        "hard": true
+      },
+      {
+        "name": "theta_E in [0.01, 0.09] rad",
+        "pass": true,
+        "detail": "0.0850 rad",
+        "hard": true
+      },
+      {
+        "name": "cosmic-web contrast non-blank (central sigma > 0.02)",
+        "pass": true,
+        "detail": "sigma = 0.2395",
+        "hard": true
+      }
+    ],
+    "metrics": {
+      "t_gyr": 13.99936,
+      "lookback_gyr": -0.2084499,
+      "f_load": 0.10445431,
+      "seedCount": 1024,
+      "totalMass": 8575034000000,
+      "landauerDebt": 7768981000000000,
+      "active_caustics": 1024,
+      "peak_shear": 0.477038,
+      "peak_convergence": 0.638773,
+      "max_einstein_radius": 0.085,
+      "horizon_frozen": false,
+      "stinespringThetaRad": 0.98785502,
+      "etaA": 0.303030303,
+      "etaD": 0.696969697,
+      "projectionRegime": "Regime II (Autonomous)",
+      "uiipmFaultMask": 0,
+      "uiipmAllGatesPassed": true
+    }
+  },
+  {
+    "milestone": 9,
+    "label": "de Sitter acceleration voids",
+    "z_target": -0.7,
+    "z_hud": "-0.7000",
+    "quench_pct": "69.70",
+    "landauer_gw": "7.2004e+15",
+    "fps": "0.0",
+    "uiipm_hud": {
+      "#hud-stinespring-theta-val": "0.987855 rad",
+      "#hud-stinespring-split-val": "10/33 : 23/33",
+      "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
+      "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS"
+    },
+    "asserts": [
+      {
+        "name": "fps >= 55",
+        "pass": false,
+        "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
+        "hard": false
+      },
+      {
+        "name": "left-dock: control card below telemetry panel (gap >= 8 px)",
+        "pass": true,
+        "detail": "gap = 158.7 px",
+        "hard": true
+      },
+      {
+        "name": "left-dock: flush-left alignment (|dl| <= 1 px)",
+        "pass": true,
+        "detail": "hud.left = 10.0, controls.left = 10.0",
+        "hard": true
+      },
+      {
+        "name": "left-dock: control card inside viewport & <= 30% width",
+        "pass": true,
+        "detail": "bottom = 1070.0/1080, right = 336.0/1920",
+        "hard": true
+      },
+      {
+        "name": "left-dock: clear of top banner",
+        "pass": true,
+        "detail": "banner.left = 486.0, dock.right = 336.0",
+        "hard": true
       },
       {
         "name": "UIIPM theta_0 = 0.987855 rad",
@@ -842,11 +1208,11 @@
       "lookback_gyr": -19.98311,
       "f_load": 0.45593222,
       "seedCount": 1024,
-      "totalMass": 9812715000000,
-      "landauerDebt": 8890320000000000,
+      "totalMass": 7947473000000,
+      "landauerDebt": 7200410000000000,
       "active_caustics": 1024,
-      "peak_shear": 0.453051,
-      "peak_convergence": 0.793405,
+      "peak_shear": 0.378075,
+      "peak_convergence": 0.867027,
       "max_einstein_radius": 0.085,
       "horizon_frozen": false,
       "stinespringThetaRad": 0.98785502,
@@ -858,12 +1224,12 @@
     }
   },
   {
-    "milestone": 9,
+    "milestone": 10,
     "label": "asymptotic horizon freeze",
     "z_target": -0.999,
     "z_hud": "-0.9990",
     "quench_pct": "69.70",
-    "landauer_gw": "1.4024e+16",
+    "landauer_gw": "1.2700e+16",
     "fps": "0.0",
     "uiipm_hud": {
       "#hud-stinespring-theta-val": "0.987855 rad",
@@ -877,6 +1243,30 @@
         "pass": false,
         "detail": "0.0 FPS (offline fixed-timestep budget; strict mode: False)",
         "hard": false
+      },
+      {
+        "name": "left-dock: control card below telemetry panel (gap >= 8 px)",
+        "pass": true,
+        "detail": "gap = 158.7 px",
+        "hard": true
+      },
+      {
+        "name": "left-dock: flush-left alignment (|dl| <= 1 px)",
+        "pass": true,
+        "detail": "hud.left = 10.0, controls.left = 10.0",
+        "hard": true
+      },
+      {
+        "name": "left-dock: control card inside viewport & <= 30% width",
+        "pass": true,
+        "detail": "bottom = 1070.0/1080, right = 336.0/1920",
+        "hard": true
+      },
+      {
+        "name": "left-dock: clear of top banner",
+        "pass": true,
+        "detail": "banner.left = 536.0, dock.right = 336.0",
+        "hard": true
       },
       {
         "name": "UIIPM theta_0 = 0.987855 rad",
@@ -938,11 +1328,11 @@
       "lookback_gyr": -119.9317,
       "f_load": 0.99999978,
       "seedCount": 1024,
-      "totalMass": 15478770000000,
-      "landauerDebt": 14023760000000000,
+      "totalMass": 14018010000000,
+      "landauerDebt": 12700310000000000,
       "active_caustics": 1024,
-      "peak_shear": 0.405123,
-      "peak_convergence": 1.113865,
+      "peak_shear": 0.477812,
+      "peak_convergence": 1.191929,
       "max_einstein_radius": 0.085,
       "horizon_frozen": true,
       "stinespringThetaRad": 0.98785502,
@@ -1018,7 +1408,7 @@
         "#hud-stinespring-split-val": "10/33 : 23/33",
         "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
         "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS",
-        "#hud-uiipm-pvis-val": "1.4494e+25 W"
+        "#hud-uiipm-pvis-val": "1.3416e+25 W"
       },
       "pure_dark": {
         "#hud-stinespring-theta-val": "1.570796 rad",
@@ -1032,7 +1422,7 @@
         "#hud-stinespring-split-val": "10/33 : 23/33",
         "#hud-uiipm-regime-val": "Regime II (\u0394Cint = 0)",
         "#hud-uiipm-fault-val": "\u0394fr = 0 | 0x00 | 12/12 PASS",
-        "#hud-uiipm-pvis-val": "1.4050e+25 W"
+        "#hud-uiipm-pvis-val": "1.3424e+25 W"
       }
     }
   },
