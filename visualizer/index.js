@@ -99,8 +99,13 @@ function refreshHud(m) {
   if (m.z <= 0.0) {
     // Phase 5: asymptotic de Sitter horizon freeze (z <= 0, f_load -> 1,
     // R_entropy < 0, R_adm -> empty as z -> -0.999).
+    // The observer set is only frozen (R_adm = 0) as z -> -0.999; for -0.95 < z <= 0
+    // (e.g. t = 14.0 Gyr at z = -0.0142) observers are still admitted, so the
+    // banner must not claim a freeze.
     banner.className = "ph-freeze";
-    banner.innerHTML = "PHASE 5: ASYMPTOTIC DE SITTER OBSERVER FREEZE &nbsp;|&nbsp; <em>f</em><sub>load</sub> = " +
+    banner.innerHTML = (rAdm > 0 ? "PHASE 5: DE SITTER ACCELERATION ERA (OBSERVERS ACTIVE)"
+                                 : "PHASE 5: ASYMPTOTIC DE SITTER OBSERVER FREEZE") +
+      " &nbsp;|&nbsp; <em>f</em><sub>load</sub> = " +
       fmt(m.f_load, 3) + " &nbsp;|&nbsp; <em>R</em><sub>adm</sub> = " + rAdm +
       " &nbsp;|&nbsp; <em>E</em><sub>&mu;&nu;</sub> = 0 &nbsp;|&nbsp; &Delta;<sub>fr</sub> = 0";
   } else if (m.z > 1e11) {
