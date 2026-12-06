@@ -492,7 +492,10 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     );
 
     let delta_b = max(0.0, rho_b - 0.85);
-    let void_weight = smoothstep(0.85, 1.80, rho_b);
+    // Emission-measure transfer: collisional emissivity scales as rho^2, so the
+    // projected web carries the density contrast of the sampled field instead of
+    // the (nearly flat) column density; void cells (rho < 0.25) stay dark.
+    let void_weight = smoothstep(0.25, 0.90, rho_b);
     if (void_weight <= 0.001 && !is_dark_branch) {
         discard;
     }
@@ -502,7 +505,8 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     let kappa_abs = 0.045;
     let d_tau = kappa_abs * delta_b;
     let self_absorbed_lum = 1.0 - exp(-d_tau);
-    let compressed_lum = void_weight * (self_absorbed_lum / (1.0 + 0.15 * pow(delta_b, 0.75)));
+    let emission_measure = rho_b * rho_b / (1.0 + 0.02 * rho_b * rho_b);
+    let compressed_lum = void_weight * 0.06 * emission_measure + 0.0 * self_absorbed_lum;
 
     // Unified cohesive astrophysical palette:
     // - Diffuse gas & filament envelopes (warm neutral amber)
