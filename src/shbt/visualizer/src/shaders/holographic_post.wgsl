@@ -680,18 +680,7 @@ fn fs_post(in: VertexOutput) -> @location(0) vec4<f32> {
     // Theorem 24: Anti-blowout luminance-preserving ACES tonemap
     let mapped_linear = tone_map_luminance_aces(fogged * params.post4.w);
     // Accurate sRGB electro-optical transfer for display presentation.
-    var final_composite = linear_to_srgb(mapped_linear);
-    // DEBUGPROBE
-    let dbg = params.dispersion_coeff;
-    if (dbg > 0.905) {
-        var v = vec3<f32>(0.0);
-        if (dbg < 0.915) { v = vec3<f32>(rad_r, rad_g, rad_b); }
-        else if (dbg < 0.925) { v = bloom_rgb; }
-        else if (dbg < 0.935) { v = caustic_halo_accent; }
-        else if (dbg < 0.945) { v = vec3<f32>(calculate_luminance(raw_composite) / 20.0); }
-        else if (dbg < 0.955) { v = vec3<f32>(rad_r, rad_g, rad_b) * 0.05; }
-        final_composite = clamp(v, vec3<f32>(0.0), vec3<f32>(1.0));
-    }
+    let final_composite = linear_to_srgb(mapped_linear);
 
     // Conformal boundary unwrap HUD inset (Enhancement 1).
     var composed = render_boundary_overlay(uv, vec4<f32>(final_composite, 1.0));

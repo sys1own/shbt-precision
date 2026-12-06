@@ -655,7 +655,12 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     let kappa = (in.mass * 0.05 + dark_ghost_weight * 0.2) * core_intensity
         + in.causal_env * 0.35 + in.seed_glow * 1.2 * core_intensity
         + debt_heat * 0.2;
-    let causal_entropy = in.vis_factor;
+    // Observer causal-entropy budget lives on observer nodes only (causal_env is
+    // exactly zero on bulk particles). Writing vis_factor for every particle made
+    // the post pass's entropy ripple, (0.2,0.4,0.7)*sin(40*sum_overlaps), a blue
+    // high-frequency interference pattern of the splat overdraw count over the
+    // whole bulk, i.e. a rendering artifact rather than a physical signal.
+    let causal_entropy = in.vis_factor * clamp(in.causal_env, 0.0, 1.0);
     output.passive_metric_distortion = vec4<f32>(
         gravitational_shear.x + in.causal_env * 0.02,
         gravitational_shear.y + in.causal_env * 0.02,
