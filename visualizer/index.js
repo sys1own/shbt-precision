@@ -345,6 +345,7 @@ async function boot() {
     // Clear density textures, potential grids, and seed defect buffers
     await engine.clear_simulation_textures();
     await engine.reset_telemetry(1e14); // Set z = 1e14, a = 1e-14
+    window.__physReset && window.__physReset();
 
     const dev = window.__gpuDevice || (engine ? engine.device : null);
     if (dev && dev.queue && dev.queue.onSubmittedWorkDone) {
@@ -359,6 +360,53 @@ async function boot() {
   // Test hook (Phase 3 invariant gates): deterministic redshift scrub +
   // emergent-seed telemetry readout. Works in both interactive and
   // ?capture=1 (queued) modes.
+  // ---------------------------------------------------------------------------
+  // Physical offline integrator (recorder neutrality).
+  //
+  // The legacy offline hook (`stepOffline`) integrates the N-body by the capped
+  // free-running increment dtau = 0.05 on EVERY captured frame while the redshift
+  // is merely pinned, so the particle state at a milestone depended on how many
+  // frames had been captured (dwell count, --stride, number of milestones) rather
+  // than on cosmic time (the physical supercomoving time from z = 100 to z = 0 is
+  // only Delta tau ~= 1.49).  `stepPhysical` instead locks the KDK integration to
+  // Delta tau = integral da / (a^{3/2} h(a)) between the previously integrated scale
+  // factor and the requested one (same h(z) as units::h_of_z), in sub-steps of at
+  // most PHYS_DTAU_CHUNK, and renders any additional settle frames with dtau = 0
+  // (speed 0).  Result: identical particle state for identical z, independent of
+  // dwell, stride and the set of milestones captured.
+  // ---------------------------------------------------------------------------
+  const PHYS_A_INIT = 1 / 101;     // epoch of particles_init_z100.bin
+  const PHYS_DTAU_CHUNK = 0.02;    // max Delta tau per KDK sub-step (engine free-run cap: 0.05)
+  const PHYS_DT = 1 / 60;
+  const A_H_OVER_H0 = 4.797960072861 / 67.4;
+  const PHYS = { a: PHYS_A_INIT, tau: 0.0, steps: 0 };
+  function physHRatio(z) {
+    const o = 1 + z;
+    return (1 + A_H_OVER_H0 / o) * Math.sqrt(0.315 * o ** 3 + 9.2e-5 * o ** 4 + (1 - 0.315 - 9.2e-5));
+  }
+  // tau(a0 -> a1) = integral da / (a^{3/2} h(a)); Simpson in u = ln a (512 panels).
+  function physTauBetween(a0, a1) {
+    if (!(a1 > a0)) return 0;
+    const n = 512, u0 = Math.log(a0), du = (Math.log(a1) - u0) / n;
+    let acc = 0;
+    for (let i = 0; i <= n; i++) {
+      const a = Math.exp(u0 + du * i);
+      const f = Math.pow(a, -0.5) / physHRatio(1 / a - 1);
+      acc += f * (i === 0 || i === n ? 1 : (i % 2 ? 4 : 2));
+    }
+    return acc * du / 3;
+  }
+  function physSolveA(aPrev, dTau, aMax) {
+    let lo = aPrev, hi = aMax;
+    for (let i = 0; i < 60; i++) {
+      const mid = 0.5 * (lo + hi);
+      if (physTauBetween(aPrev, mid) < dTau) lo = mid; else hi = mid;
+    }
+    return 0.5 * (lo + hi);
+  }
+  function physReset() { PHYS.a = PHYS_A_INIT; PHYS.tau = 0.0; PHYS.steps = 0; }
+  window.__physReset = physReset;
+
   window.__SHBT_ENGINE__ = {
     reset_to_primordial: () => window.reset_to_primordial(),
     setRedshift: (z) => engine.set_redshift(z),
@@ -434,6 +482,54 @@ async function boot() {
       refreshHud(m);
       return m;
     },
+    // Physical, history-independent offline step (see PHYS_* above). Integrates the
+    // N-body to the requested redshift by exactly Delta tau(z_prev -> z), then renders
+    // `settle` extra frames at dtau = 0. Returns the final HUD metrics.
+    stepPhysical: async (z, pos, look, opts) => {
+      const settle = (opts && opts.settle) || 0;
+      const frame = async (zPin, dTau) => {
+        await engine.update_cosmic_state(zPin, pos[0], pos[1], pos[2], look[0], look[1], look[2]);
+        engine.set_speed(dTau > 0 ? dTau / (PHYS_DT * 3.0e8) : 0.0);
+        if (captureCtx) {
+          const px = await engine.capture_frame_rgba(PHYS_DT);
+          const dev = window.__gpuDevice || (engine ? engine.device : null);
+          if (dev && dev.queue && dev.queue.onSubmittedWorkDone) await dev.queue.onSubmittedWorkDone();
+          const c = captureCtx.canvas;
+          captureCtx.putImageData(new ImageData(new Uint8ClampedArray(px), c.width, c.height), 0, 0);
+        } else {
+          await engine.step_frame(PHYS_DT);
+          const dev = window.__gpuDevice || (engine ? engine.device : null);
+          if (dev && dev.queue && dev.queue.onSubmittedWorkDone) await dev.queue.onSubmittedWorkDone();
+        }
+      };
+      const aT = 1 / (1 + Math.max(z, -0.9999));
+      let rendered = false;
+      if (aT > PHYS.a * (1 + 1e-12)) {
+        const total = physTauBetween(PHYS.a, aT);
+        const n = Math.max(1, Math.ceil(total / PHYS_DTAU_CHUNK));
+        const dTauChunk = total / n;
+        for (let k = 0; k < n; k++) {
+          const aPrev = PHYS.a;
+          const last = k === n - 1;
+          const aNext = last ? aT : physSolveA(aPrev, dTauChunk, aT);
+          const dTau = physTauBetween(aPrev, aNext);
+          // The kick is evaluated at the start of each sub-step; the final sub-step is
+          // pinned to the target epoch when it is also the frame that gets captured.
+          const zPin = (last && settle === 0) ? z : (1 / aPrev - 1);
+          await frame(zPin, dTau);
+          PHYS.a = aNext; PHYS.tau += dTau; PHYS.steps += 1;
+          rendered = true;
+        }
+      }
+      for (let i = 0; i < settle; i++) { await frame(z, 0.0); rendered = true; }
+      if (!rendered) await frame(z, 0.0);
+      engine.set_speed(0.0);
+      const m = JSON.parse(engine.hud_json());
+      refreshHud(m);
+      return m;
+    },
+    physicalClock: () => ({ a: PHYS.a, tau: PHYS.tau, steps: PHYS.steps }),
+    resetPhysicalClock: () => physReset(),
     syncGpu: async () => {
       const device = window.__gpuDevice || (engine ? engine.device : null);
       if (device && device.queue && device.queue.onSubmittedWorkDone) {
@@ -447,7 +543,7 @@ async function boot() {
     get_current_f_load: () => engine.get_current_f_load(),
     get_kappa_max: () => engine.get_kappa_max(),
     get_gamma_max: () => engine.get_gamma_max(),
-    reset_deterministic: () => engine.reset_deterministic(),
+    reset_deterministic: () => { physReset(); return engine.reset_deterministic(); },
   };
 
   // Spec Step 1.3: Deterministic synchronous frame advance on window
@@ -476,7 +572,11 @@ async function boot() {
     }
 
     if (pos !== null && look !== null && z !== undefined) {
-      await window.__SHBT_ENGINE__.stepOffline(1.0 / 60.0, z, pos, look);
+      if (window.__SHBT_LEGACY_STEPPING__) {
+        await window.__SHBT_ENGINE__.stepOffline(1.0 / 60.0, z, pos, look);
+      } else {
+        await window.__SHBT_ENGINE__.stepPhysical(z, pos, look, { settle: 0 });
+      }
     } else {
       const a_start = 1e-14;
       const a_end = 2.0;

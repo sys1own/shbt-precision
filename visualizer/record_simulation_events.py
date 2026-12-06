@@ -151,6 +151,15 @@ TOTAL_FRAMES = int(TOTAL_DURATION_SECONDS * TARGET_FPS)
 FRAME_STRIDE = get_frame_stride()
 STRICT_FPS = os.getenv("SHBT_STRICT_FPS", "0") == "1"
 MILESTONE_DWELL_PRESENTED = int(os.getenv("SHBT_MILESTONE_DWELL", "30"))
+# Recorder neutrality: by default the N-body is integrated by the *physical* supercomoving time
+# Delta tau(z_prev -> z) (index.js `stepPhysical`), so the particle state at a given z is
+# independent of milestone dwell, --stride and the milestone set. Dwell then only means
+# `MILESTONE_SETTLE` extra render frames at dtau = 0 (GPU-readback / HUD settling).
+# SHBT_LEGACY_STEPPING=1 restores the legacy per-frame dtau = 0.05 integration (history-dependent;
+# this is how the previously committed stills were produced, with SHBT_MILESTONE_DWELL=10).
+LEGACY_STEPPING = os.getenv("SHBT_LEGACY_STEPPING", "0") == "1"
+MILESTONE_SETTLE = max(1, int(os.getenv("SHBT_MILESTONE_SETTLE", "4")))
+LEGACY_INIT_SCRIPT = "window.__SHBT_LEGACY_STEPPING__ = true;"
 
 BOX_SIZE = 222.5502
 
@@ -168,6 +177,10 @@ def _cli_value(flag: str) -> str | None:
 # captures just milestone N into DIR (never into recordings/ or milestones/).
 _only = _cli_value("--only-milestone")
 ONLY_MILESTONE: int | None = int(_only) if _only is not None else None
+# `--through-milestone N` (with --out): replay milestones 0..N in order (history-faithful,
+# since the offline N-body state depends on every step taken before a capture).
+_thr = _cli_value("--through-milestone")
+THROUGH_MILESTONE: int | None = int(_thr) if _thr is not None else None
 _out = _cli_value("--out")
 STILL_TEST_DIR: Path | None = Path(_out).resolve() if _out else None
 
@@ -476,6 +489,57 @@ def start_server() -> socketserver.ThreadingTCPServer | None:
     return srv
 
 
+# --- Opt-in particle-state audit (forensics only; never active in canonical runs) ------------
+# SHBT_AUDIT_PARTICLES_DIR=<dir> wraps GPUDevice.createBuffer so the labelled particle buffer can
+# be copied back after each milestone capture and dumped as float32 [N, 8] =
+# (x, y, z, vx, vy, vz, channel, grav_mass) in <dir>/particles_<idx>.npy for P(k)/T-web/void metrics.
+AUDIT_PARTICLES_DIR = os.getenv("SHBT_AUDIT_PARTICLES_DIR")
+AUDIT_INIT_SCRIPT = """
+(() => {
+  const orig = GPUDevice.prototype.createBuffer;
+  window.__auditBufs = {};
+  GPUDevice.prototype.createBuffer = function (desc) {
+    const b = orig.call(this, desc);
+    if (desc && desc.label) { window.__auditBufs[desc.label] = b; window.__auditDev = this; }
+    return b;
+  };
+  window.__auditReadParticles = async () => {
+    const dev = window.__auditDev, src = window.__auditBufs["ParticleBuffer_Ping"];
+    const n = 262144, stride = 64;
+    const stage = dev.createBuffer({ size: n * stride, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const enc = dev.createCommandEncoder();
+    enc.copyBufferToBuffer(src, 0, stage, 0, n * stride);
+    dev.queue.submit([enc.finish()]);
+    await stage.mapAsync(GPUMapMode.READ);
+    const f = new Float32Array(stage.getMappedRange().slice(0));
+    const u = new Uint32Array(f.buffer);
+    const out = new Float32Array(n * 8);
+    for (let i = 0; i < n; i++) {
+      const o = i * 16;
+      out[i*8] = f[o]; out[i*8+1] = f[o+1]; out[i*8+2] = f[o+2];
+      out[i*8+3] = f[o+4]; out[i*8+4] = f[o+5]; out[i*8+5] = f[o+6];
+      out[i*8+6] = u[o+3]; out[i*8+7] = f[o+13];
+    }
+    stage.destroy();
+    let bin = ""; const bytes = new Uint8Array(out.buffer);
+    for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    return btoa(bin);
+  };
+})();
+"""
+
+
+async def audit_dump_particles(page, tag: str) -> None:
+    if not AUDIT_PARTICLES_DIR:
+        return
+    b64 = await page.evaluate("() => window.__auditReadParticles()")
+    arr = np.frombuffer(base64.b64decode(b64), dtype=np.float32).reshape(-1, 8)
+    out = Path(AUDIT_PARTICLES_DIR)
+    out.mkdir(parents=True, exist_ok=True)
+    np.save(out / f"particles_{tag}.npy", arr)
+    print(f"    [AUDIT] dumped particles_{tag}.npy ({arr.shape[0]} particles)")
+
+
 async def _read_r_adm(page) -> int:
     """Parse R_adm from the Causal-Point Observer Activity HUD row."""
     import re
@@ -780,10 +844,16 @@ async def verify_pure_dark_toggle(page, results: List[Dict]) -> bool:
         ok = ok and passed
 
     async def settle(n: int = 3) -> None:
-        for _ in range(n):
+        if LEGACY_STEPPING:
+            for _ in range(n):
+                await page.evaluate(
+                    "([dt, z, pos, look]) => window.__SHBT_ENGINE__.stepOffline(dt, z, pos, look)",
+                    [1.0 / TARGET_FPS, z, eye, look],
+                )
+        else:  # render-only settle frames (dtau = 0): the toggle must not perturb the N-body state
             await page.evaluate(
-                "([dt, z, pos, look]) => window.__SHBT_ENGINE__.stepOffline(dt, z, pos, look)",
-                [1.0 / TARGET_FPS, z, eye, look],
+                "([z, pos, look, n]) => window.__SHBT_ENGINE__.stepPhysical(z, pos, look, {settle: n})",
+                [z, eye, look, n],
             )
         await page.evaluate("() => window.__SHBT_ENGINE__.syncGpu()")
 
@@ -859,6 +929,10 @@ async def capture_milestone_stills_session(p) -> List[Dict]:
         **chromium_launch_kwargs(),
     )
     page = browser.pages[0] if browser.pages else await browser.new_page()
+    if AUDIT_PARTICLES_DIR:
+        await page.add_init_script(AUDIT_INIT_SCRIPT)
+    if LEGACY_STEPPING:
+        await page.add_init_script(LEGACY_INIT_SCRIPT)
 
     page.on("console", _collect_console)
     page.on("pageerror", _collect_pageerror)
@@ -924,28 +998,42 @@ async def capture_milestone_stills_session(p) -> List[Dict]:
     for m in MILESTONES:
         if ONLY_MILESTONE is not None and m["id"] != ONLY_MILESTONE:
             continue
+        if THROUGH_MILESTONE is not None and m["id"] > THROUGH_MILESTONE:
+            continue
         ms_idx = m["id"]
         mz = m["target_z"]
         prog = m["progress"]
         eye, look = compute_camera_trajectory(mz, prog)
-        # Advance multiple offline steps to allow GPU kernels and telemetry readback to settle
-        dwell_steps = max(10, MILESTONE_DWELL_PRESENTED)
-        for _ in range(dwell_steps):
-            await page.evaluate(
-                "([dt, z, pos, look]) => window.__SHBT_ENGINE__.stepOffline(dt, z, pos, look)",
-                [frame_dt, mz, eye, look],
+        if LEGACY_STEPPING:
+            # Legacy: advance multiple offline steps (each integrating dtau = 0.05) before capture
+            dwell_steps = max(10, MILESTONE_DWELL_PRESENTED)
+            for _ in range(dwell_steps):
+                await page.evaluate(
+                    "([dt, z, pos, look]) => window.__SHBT_ENGINE__.stepOffline(dt, z, pos, look)",
+                    [frame_dt, mz, eye, look],
+                )
+        else:
+            # Physical: integrate exactly Delta tau(z_prev -> mz), then settle at dtau = 0
+            m_hud = await page.evaluate(
+                "([z, pos, look, settle]) => window.__SHBT_ENGINE__.stepPhysical(z, pos, look, {settle})",
+                [mz, eye, look, MILESTONE_SETTLE],
             )
+            clock = await page.evaluate("() => window.__SHBT_ENGINE__.physicalClock()")
+            print(f"    [PHYS] z = {mz:.4g}: integrated tau = {clock['tau']:.4f} in {clock['steps']} KDK steps (a = {clock['a']:.6g})")
         await page.evaluate("() => window.__SHBT_ENGINE__.syncGpu()")
         await verify_hud_telemetry_milestone(page, ms_idx, mz, milestone_results)
+        await audit_dump_particles(page, f"m{ms_idx:02d}")
         m["captured"] = True
 
     for m in MILESTONES:
         if ONLY_MILESTONE is not None and m["id"] != ONLY_MILESTONE:
             continue
+        if THROUGH_MILESTONE is not None and m["id"] > THROUGH_MILESTONE:
+            continue
         assert m["captured"], f"CRITICAL: Milestone {m['name']} was never triggered during simulation run!"
 
     # UIIPM Pure-Dark Lock toggle (after all canonical stills are on disk).
-    if ONLY_MILESTONE is None:
+    if ONLY_MILESTONE is None and THROUGH_MILESTONE is None:
         await verify_pure_dark_toggle(page, milestone_results)
     all_errors = list(BROWSER_ERRORS)
     milestone_results.append({
@@ -980,6 +1068,10 @@ async def record_video_session(p) -> Path | None:
         **chromium_launch_kwargs(),
     )
     page = browser.pages[0] if browser.pages else await browser.new_page()
+    if LEGACY_STEPPING:
+        await page.add_init_script(LEGACY_INIT_SCRIPT)
+    if AUDIT_PARTICLES_DIR:
+        await page.add_init_script(AUDIT_INIT_SCRIPT)
 
     page.on("console", _collect_console)
     page.on("pageerror", _collect_pageerror)
@@ -1068,8 +1160,14 @@ async def record_video_session(p) -> Path | None:
             [cam_pos_0, cam_look_0, z_0],
         )
         if await page.evaluate("() => captureCtx !== null"):
-            # Offscreen capture mode: blit frame 0
-            await page.evaluate("() => window.__SHBT_ENGINE__.stepOffline(0.0, 1e14)")
+            # Offscreen capture mode: blit frame 0 (a < a_ini: no N-body integration)
+            if LEGACY_STEPPING:
+                await page.evaluate("() => window.__SHBT_ENGINE__.stepOffline(0.0, 1e14)")
+            else:
+                await page.evaluate(
+                    "([z, pos, look]) => window.__SHBT_ENGINE__.stepPhysical(z, pos, look, {settle: 0})",
+                    [z_0, cam_pos_0, cam_look_0],
+                )
         screenshot_0 = await cdp.send("Page.captureScreenshot", {"format": "png"})
         ffmpeg_proc.stdin.write(base64.b64decode(screenshot_0["data"]))
 
@@ -1517,18 +1615,20 @@ def verify(milestones_only: bool = False) -> bool:
 
 
 def main() -> None:
-    milestones_only = "--milestones-only" in sys.argv or ONLY_MILESTONE is not None
+    test_mode = ONLY_MILESTONE is not None or THROUGH_MILESTONE is not None
+    milestones_only = "--milestones-only" in sys.argv or test_mode
     video_only = "--video-only" in sys.argv
-    if ONLY_MILESTONE is not None:
+    if test_mode:
         # Test mode: no purge, no video, no telemetry JSON, no repo writes.
         if STILL_TEST_DIR is None:
-            sys.exit("--only-milestone requires --out DIR (test captures never touch the repo)")
+            sys.exit("--only-milestone / --through-milestone require --out DIR (test captures never touch the repo)")
         srv = start_server()
         try:
             results, _ = asyncio.run(record_cosmic_evolution(milestones_only=True))
         finally:
             if srv is not None:
                 srv.shutdown()
+        (STILL_TEST_DIR / "telemetry.json").write_text(__import__("json").dumps(results, indent=2))
         bad = [a for r in results for a in r["asserts"] if not a["pass"] and a.get("hard", True)]
         print(f"[RECORDER] single-epoch test: {len(bad)} hard assertion failure(s)")
         for a in bad:
