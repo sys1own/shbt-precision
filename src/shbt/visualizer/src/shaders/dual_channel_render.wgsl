@@ -387,9 +387,9 @@ fn vs_particle_billboard(
     let sph_radius = compute_sph_radius(rho_b, sigma);
     // SPH kernel support: smoothing length h = ~2 d_p (d_p = box/64 interparticle
     // spacing) so the particle lattice is resolved as a continuous density field
-    // rather than as a regular dot grid. 25 px at the 280-unit reference distance
+    // rather than as a regular dot grid. 19 px at the 280-unit reference distance
     // corresponds to a Gaussian sigma of ~2.2 box units.
-    var splat_px = (25.0 * max(sph_radius, 0.45) + 0.0 * (min_px + max_px)) * (ref_dist / cam_dist);
+    var splat_px = (19.0 * max(sph_radius, 0.45) + 0.0 * (min_px + max_px)) * (ref_dist / cam_dist);
     // Early-universe fluid smoothing: for z > 15 low-density gas splats are
     // enlarged so Cartesian lattice points merge into a continuous medium.
     let early_fluid = smoothstep(15.0, 40.0, z_cam)
@@ -526,7 +526,7 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     let rho3 = rho_b * rho_b * rho_b;
     let emission_measure = rho3 / (1.0 + 0.01 * rho3);
     let slab_gain = select(1.0, in.slab_w, z < 30.0);
-    let compressed_lum = void_weight * 0.012 * emission_measure * slab_gain + 0.0 * self_absorbed_lum;
+    let compressed_lum = void_weight * 0.020 * emission_measure * slab_gain + 0.0 * self_absorbed_lum;
 
     // Unified cohesive astrophysical palette:
     // - Diffuse gas & filament envelopes (warm neutral amber)
