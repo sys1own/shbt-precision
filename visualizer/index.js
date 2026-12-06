@@ -529,6 +529,23 @@ async function boot() {
       refreshHud(m);
       return m;
     },
+    renderOnly: async (z, pos, look, n) => {
+      engine.set_speed(0.0);
+      for (let i = 0; i < Math.max(1, n || 1); i++) {
+        await engine.update_cosmic_state(z, pos[0], pos[1], pos[2], look[0], look[1], look[2]);
+        if (captureCtx) {
+          const px = await engine.capture_frame_rgba(PHYS_DT);
+          const c = captureCtx.canvas;
+          captureCtx.putImageData(new ImageData(new Uint8ClampedArray(px), c.width, c.height), 0, 0);
+        } else {
+          await engine.step_frame(PHYS_DT);
+        }
+        await window.__SHBT_ENGINE__.syncGpu();
+      }
+      const m = JSON.parse(engine.hud_json());
+      refreshHud(m);
+      return m;
+    },
     setPhysicalNodes: (zs) => { PHYS_NODE_Z = Array.from(zs); physNodes = null; },
     setPmOnly: (on) => engine.set_pm_only(on),
     advancePhysical: async (zFrom, zTo) => { await engine.advance_physical(zFrom, zTo); await window.__SHBT_ENGINE__.syncGpu(); },
