@@ -52,7 +52,7 @@ def schedule(name: str, zmax_idx: int):
     prev = a0
     for z in ms:
         a1 = 1.0 / (1.0 + z)
-        n = max(2, int(math.ceil(math.log(a1 / prev) / 0.013)))
+        n = max(2, int(math.ceil(math.log(a1 / prev) / 0.09)))
         for k in range(1, n):
             a = prev * math.exp(math.log(a1 / prev) * k / n) * 1.0000001  # off-lattice epochs
             out.append((1.0 / a - 1.0, 3, False))
