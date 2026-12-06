@@ -32,6 +32,20 @@ async def main(zs, out, size, static=False, ablate=None):
             await page.evaluate(f"([z]) => window.__SHBT_ENGINE__.{fn}(z, [0,0,280], [0,0,0], {arg})", [z])
             await page.screenshot(path=str(out / f"probe_z{z:+.3f}.png"))
             print("shot", z, flush=True)
+            b64 = await page.evaluate("""async () => {
+              const dev = window.__auditDev, src = window.__auditBufs["ParticleBuffer_Ping"];
+              const n = 262144, stride = 64;
+              const stage = dev.createBuffer({ size: n * stride, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+              const enc = dev.createCommandEncoder(); enc.copyBufferToBuffer(src, 0, stage, 0, n * stride);
+              dev.queue.submit([enc.finish()]); await stage.mapAsync(GPUMapMode.READ);
+              const f = new Float32Array(stage.getMappedRange().slice(0));
+              const out = new Float32Array(n * 4);
+              for (let i = 0; i < n; i++) { const o = i * 16; out[i*4]=f[o]; out[i*4+1]=f[o+1]; out[i*4+2]=f[o+2]; out[i*4+3]=f[o+14]; }
+              stage.destroy(); let bin = ""; const bytes = new Uint8Array(out.buffer);
+              for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+              return btoa(bin); }""")
+            import base64, numpy as np
+            np.save(out / f"posrho_z{z:+.3f}.npy", np.frombuffer(base64.b64decode(b64), dtype=np.float32).reshape(-1, 4))
             if ablate and not static:
                 for name, js in ablate:
                     await page.evaluate(js)
