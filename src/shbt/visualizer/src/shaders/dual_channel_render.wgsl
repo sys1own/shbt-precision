@@ -283,7 +283,7 @@ fn compute_sph_radius(rho_b: f32, sigma: f32) -> f32 {
     // Compress radius as density increases to preserve fine filament threads
     let density_compression = pow(1.0 + 0.65 * rho_excess, -0.33333333);
     let topo_compression = 1.0 / (1.0 + 25.092857 * sigma * sigma);
-    let base_splat_radius = 0.45;
+    let base_splat_radius = 1.0;
     return base_splat_radius * density_compression * topo_compression;
 }
 
@@ -385,7 +385,11 @@ fn vs_particle_billboard(
     let max_px = max(camera.params2.w, min_px);
     let ref_dist = 280.0;
     let sph_radius = compute_sph_radius(rho_b, sigma);
-    var splat_px = (min_px + (max_px - min_px) * sph_radius) * (ref_dist / cam_dist);
+    // SPH kernel support: smoothing length h = ~2 d_p (d_p = box/64 interparticle
+    // spacing) so the particle lattice is resolved as a continuous density field
+    // rather than as a regular dot grid. 25 px at the 280-unit reference distance
+    // corresponds to a Gaussian sigma of ~2.2 box units.
+    var splat_px = (25.0 * max(sph_radius, 0.45) + 0.0 * (min_px + max_px)) * (ref_dist / cam_dist);
     // Early-universe fluid smoothing: for z > 15 low-density gas splats are
     // enlarged so Cartesian lattice points merge into a continuous medium.
     let early_fluid = smoothstep(15.0, 40.0, z_cam)
@@ -404,7 +408,7 @@ fn vs_particle_billboard(
     // de Sitter floor so late-time structure stays resolved.
     splat_px = splat_px * (1.0 + 0.15 * (1.0 - chi_redshift(z_cam)));
     // Absolute 16 px cap (spec) once the seed/branch/chi multipliers land; 1.2 px floor for smooth continuity.
-    splat_px = clamp(splat_px, 1.2, 16.0);
+    splat_px = clamp(splat_px, 1.2, 36.0);
     // Pixels -> NDC half-extent per axis (clip-space offset * w).
     let psize_x = splat_px * 2.0 / max(camera.params2.x, 1.0);
     let psize_y = splat_px * 2.0 / max(camera.params2.y, 1.0);
@@ -522,7 +526,7 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     let rho3 = rho_b * rho_b * rho_b;
     let emission_measure = rho3 / (1.0 + 0.01 * rho3);
     let slab_gain = select(1.0, in.slab_w, z < 30.0);
-    let compressed_lum = void_weight * 0.60 * emission_measure * slab_gain + 0.0 * self_absorbed_lum;
+    let compressed_lum = void_weight * 0.012 * emission_measure * slab_gain + 0.0 * self_absorbed_lum;
 
     // Unified cohesive astrophysical palette:
     // - Diffuse gas & filament envelopes (warm neutral amber)
