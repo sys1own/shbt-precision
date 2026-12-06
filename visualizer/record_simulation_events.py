@@ -189,6 +189,11 @@ STILL_TEST_DIR: Path | None = Path(_out).resolve() if _out else None
 # in the first ~11% of Stage 4). Solved by bisection on cosmic_age_gyr();
 # asserted against the 1024-point integral at import time below.
 Z_14GYR = -0.014218788921179
+
+# Canonical physics-lattice nodes (z of every milestone after z_init = 100): registered in EVERY
+# session (stills and video) so the engine state is a function of the epoch only (index.js
+# `physBuildNodes`: a_k = a_init e^{k dlna} U milestone epochs).
+PHYS_NODE_Z = [16.0, 3.86, 3.0, 1.0, 0.55, 0.0, Z_14GYR, -0.70, -0.999]
 T_TARGET_14GYR = 14.0
 
 MILESTONE_Z = {
@@ -972,6 +977,8 @@ async def capture_milestone_stills_session(p) -> List[Dict]:
     await page.evaluate("() => window.__SHBT_ENGINE__.setShowObservers(false)")
     await page.evaluate("() => window.__SHBT_ENGINE__.setViewportMode(0)")
     await page.evaluate("() => window.__SHBT_ENGINE__.setLensingScale(0.025)")
+    await page.evaluate("(zs) => window.__SHBT_ENGINE__.setPhysicalNodes(zs)", PHYS_NODE_Z)
+    await page.evaluate("() => window.__physReset && window.__physReset()")
 
     milestone_results: List[Dict] = []
     milestone_results.append({
@@ -1111,6 +1118,8 @@ async def record_video_session(p) -> Path | None:
     await page.evaluate("() => window.__SHBT_ENGINE__.setShowObservers(false)")
     await page.evaluate("() => window.__SHBT_ENGINE__.setViewportMode(0)")
     await page.evaluate("() => window.__SHBT_ENGINE__.setLensingScale(0.025)")
+    await page.evaluate("(zs) => window.__SHBT_ENGINE__.setPhysicalNodes(zs)", PHYS_NODE_Z)
+    await page.evaluate("() => window.__physReset && window.__physReset()")
 
     # Reset deterministic stepper and enforce pristine primordial buffer state
     await page.evaluate("() => window.reset_to_primordial()")

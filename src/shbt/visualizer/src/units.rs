@@ -1546,6 +1546,39 @@ mod tests {
         assert!((chi_1000 - 5.33).abs() < 0.2);
     }
 
+    /// Linear single-mode KDK in the Martel-Shapiro supercomoving frame: s' = p, p' = A(a) s with
+    /// dtau = da / (a_half^3 E(a_half)) must reproduce the Tier-1 growing mode D1(a) (SHBT-loaded
+    /// ODE, `precision_cosmology.solve_shbt_2lpt_growth_factors`) and tau(1/101 -> 1) = 31.7547.
+    #[test]
+    fn test_supercomoving_kdk_reproduces_tier1_d1() {
+        // Tier-1 D1 (D1 -> a at early times): z = 100, 16, 3, 1, 0
+        let d1 = [(100.0f64, 0.009900986299474853f64), (16.0, 0.05881879179367181),
+                  (3.0, 0.2484691556958434), (1.0, 0.477854879048873), (0.0, 0.7864253918782095)];
+        let a_init = 1.0 / 101.0;
+        let dlna = 0.02f64;
+        let a_coupling = |a: f64| 1.5 * 0.315 * a * (1.0 - (10.0 / 33.0) * f_load_growth(a));
+        let (mut a, mut s, mut tau) = (a_init, 1.0f64, 0.0f64);
+        let mut p = a_init * a_init * e_growth(a_init) * s; // growing mode, f_1 = 1 at z = 100
+        for &(z, d) in &d1[1..] {
+            let a_t = 1.0 / (1.0 + z);
+            let n = ((a_t / a).ln() / dlna).ceil() as usize;
+            let ds = (a_t / a).ln() / n as f64;
+            for _ in 0..n {
+                let a1 = a * ds.exp();
+                let a_half = 0.5 * (a + a1);
+                let dtau = MetrologyPipeline::calculate_conformal_time_step((a1 - a) as f32, a_half as f32, e_growth(a_half) as f32) as f64;
+                tau += dtau;
+                p += 0.5 * dtau * a_coupling(a) * s;
+                s += dtau * p;
+                p += 0.5 * dtau * a_coupling(a1) * s;
+                a = a1;
+            }
+            let expect = d / d1[0].1;
+            assert!((s / expect - 1.0).abs() < 2.0e-3, "z = {z}: KDK growth {s} vs Tier-1 {expect}");
+        }
+        assert!((tau - 31.7547).abs() < 0.02, "tau(1/101 -> 1) = {tau}");
+    }
+
     #[test]
     fn test_uniform_alignment_and_size() {
         assert_eq!(std::mem::size_of::<GpuSimulationUniforms64>(), 64);

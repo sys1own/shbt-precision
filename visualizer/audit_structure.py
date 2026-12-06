@@ -16,7 +16,7 @@ import sys
 from pathlib import Path
 import numpy as np
 
-BOX = 222.5502  # Mpc, matches record_simulation_events.BOX_SIZE
+BOX = 200.0  # engine world units (src lib.rs BOX_SIZE); L_Tier-1 = 222.5502 Mpc is the same box in box fractions
 NG = 64
 
 
