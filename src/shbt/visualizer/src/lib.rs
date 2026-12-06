@@ -1739,13 +1739,13 @@ impl ShbtWebGpuEngine {
         let seed_mass_grid_buffer = device.create_buffer(&BufferDescriptor {
             label: Some("Psi_nuc seed mass grid"),
             size: n_cells * 4,
-            usage: BufferUsages::STORAGE,
+            usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
         let seed_potential_buffer = device.create_buffer(&BufferDescriptor {
             label: Some("regularized seed potential grid"),
             size: n_cells * 4,
-            usage: BufferUsages::STORAGE,
+            usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
 
