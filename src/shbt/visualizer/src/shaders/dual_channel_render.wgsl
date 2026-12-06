@@ -283,7 +283,7 @@ fn compute_sph_radius(rho_b: f32, sigma: f32) -> f32 {
     // Compress radius as density increases to preserve fine filament threads
     let density_compression = pow(1.0 + 0.65 * rho_excess, -0.33333333);
     let topo_compression = 1.0 / (1.0 + 25.092857 * sigma * sigma);
-    let base_splat_radius = 0.90;
+    let base_splat_radius = 0.45;
     return base_splat_radius * density_compression * topo_compression;
 }
 
@@ -331,7 +331,7 @@ fn vs_particle_billboard(
     // averages the web away, so the visible matter is the Gaussian slab of
     // thickness ~box/4 centred on the box centre (distance |cam - origin|).
     // Outside ~2.2 sigma the particle is culled before rasterisation.
-    let slab_sigma = 0.22 * camera.params.y;
+    let slab_sigma = 0.12 * camera.params.y;
     let slab_u = (clip.w - length(camera.aux.xyz)) / slab_sigma;
     let slab_w = exp(-slab_u * slab_u);
 
@@ -522,7 +522,7 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     let rho3 = rho_b * rho_b * rho_b;
     let emission_measure = rho3 / (1.0 + 0.01 * rho3);
     let slab_gain = select(1.0, in.slab_w, z < 30.0);
-    let compressed_lum = void_weight * 0.13 * emission_measure * slab_gain + 0.0 * self_absorbed_lum;
+    let compressed_lum = void_weight * 0.60 * emission_measure * slab_gain + 0.0 * self_absorbed_lum;
 
     // Unified cohesive astrophysical palette:
     // - Diffuse gas & filament envelopes (warm neutral amber)

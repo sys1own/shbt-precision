@@ -3918,7 +3918,7 @@ impl ShbtWebGpuEngine {
             rpass.draw_indirect(&self.tether_indirect_buffer, 0);
 
             // Causal-observer Fresnel ripple shells -> Channel B only.
-            if entropy_scale > 0.0 {
+            if entropy_scale > 0.0 && self.show_observers {
                 rpass.set_pipeline(&self.causal_pipeline);
                 rpass.set_bind_group(0, &self.empty_bg, &[]);
                 rpass.set_bind_group(1, &cbg, &[]);
