@@ -4480,7 +4480,7 @@ impl ShbtWebGpuEngine {
         if let Some(metrics) = HudMetrics::from_frame(header_bytes) {
             self.redshift = metrics.redshift;
             self.timeline.seek(metrics.redshift);
-            self.seed_count = metrics.num_seeds;
+            // seed_count is NOT taken from the static header: it is a function of the evolved seed table only
         }
         Ok(())
     }
