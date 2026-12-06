@@ -6,8 +6,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE)); sys.path.insert(0, str(HERE.parent))
 import record_simulation_events as rec
 
-ABL = [("nodop", "() => window.__engine.set_doppler_enabled(false)"),
-       ("nolens", "() => window.__engine.set_lensing_enabled(false)")]
+ABL = [(f"dbg{k}", f"() => window.__engine.set_dispersion({v})") for k, v in
+       [(1, 0.91), (2, 0.92), (3, 0.93), (4, 0.94), (5, 0.95)]]
 
 async def main(zs, out, size, static=False, ablate=None):
     from playwright.async_api import async_playwright
