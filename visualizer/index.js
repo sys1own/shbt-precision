@@ -99,13 +99,8 @@ function refreshHud(m) {
   if (m.z <= 0.0) {
     // Phase 5: asymptotic de Sitter horizon freeze (z <= 0, f_load -> 1,
     // R_entropy < 0, R_adm -> empty as z -> -0.999).
-    // The observer set is only frozen (R_adm = 0) as z -> -0.999; for -0.95 < z <= 0
-    // (e.g. t = 14.0 Gyr at z = -0.0142) observers are still admitted, so the
-    // banner must not claim a freeze.
     banner.className = "ph-freeze";
-    banner.innerHTML = (rAdm > 0 ? "PHASE 5: DE SITTER ACCELERATION ERA (OBSERVERS ACTIVE)"
-                                 : "PHASE 5: ASYMPTOTIC DE SITTER OBSERVER FREEZE") +
-      " &nbsp;|&nbsp; <em>f</em><sub>load</sub> = " +
+    banner.innerHTML = "PHASE 5: ASYMPTOTIC DE SITTER OBSERVER FREEZE &nbsp;|&nbsp; <em>f</em><sub>load</sub> = " +
       fmt(m.f_load, 3) + " &nbsp;|&nbsp; <em>R</em><sub>adm</sub> = " + rAdm +
       " &nbsp;|&nbsp; <em>E</em><sub>&mu;&nu;</sub> = 0 &nbsp;|&nbsp; &Delta;<sub>fr</sub> = 0";
   } else if (m.z > 1e11) {
@@ -345,7 +340,6 @@ async function boot() {
     // Clear density textures, potential grids, and seed defect buffers
     await engine.clear_simulation_textures();
     await engine.reset_telemetry(1e14); // Set z = 1e14, a = 1e-14
-    window.__physReset && window.__physReset();
 
     const dev = window.__gpuDevice || (engine ? engine.device : null);
     if (dev && dev.queue && dev.queue.onSubmittedWorkDone) {
@@ -360,65 +354,6 @@ async function boot() {
   // Test hook (Phase 3 invariant gates): deterministic redshift scrub +
   // emergent-seed telemetry readout. Works in both interactive and
   // ?capture=1 (queued) modes.
-  // ---------------------------------------------------------------------------
-  // Physical offline integrator (recorder neutrality).
-  //
-  // The legacy offline hook (`stepOffline`) integrates the N-body by the capped
-  // free-running increment dtau = 0.05 on EVERY captured frame while the redshift
-  // is merely pinned, so the particle state at a milestone depended on how many
-  // frames had been captured (dwell count, --stride, number of milestones) rather
-  // than on cosmic time.  `stepPhysical` instead advances the engine's Martel-Shapiro
-  // supercomoving KDK with the exact conformal increment
-  //     d tau = d a / (a^3 E(a)),   E(a) = sqrt(Omega_m a^-3 + Omega_Lambda)
-  // (tau(a = 1/101 -> 1) ~ 31.8; x~' = p~, p~' = -A(a) grad Phi~) in sub-steps of at most
-  // PHYS_DLNA in ln a, using the render-free engine hook `advance_physical(z_from, z_to)`, and
-  // then renders `settle` frames (>= 1) at Delta a = 0, which leave every particle untouched.
-  // Result: identical particle state for identical z, independent of dwell, stride and the
-  // set of milestones captured.
-  // ---------------------------------------------------------------------------
-  const PHYS_A_INIT = 1 / 101;     // epoch of particles_init_z100.bin
-  const PHYS_DLNA = 0.02;          // canonical lattice spacing in ln a (|dlna| of the KDK sub-steps)
-  const PHYS_A_MAX = 1000.0;       // z = -0.999
-  const PHYS_DT = 1 / 60;
-  // Canonical node z's (milestones). The recorder re-registers its own list with setPhysicalNodes().
-  let PHYS_NODE_Z = [16, 3.86, 3, 1, 0.55, 0, -0.014218788921179, -0.70, -0.999];
-  const PHYS = { idx: 0, a: PHYS_A_INIT, tau: 0.0, steps: 0 };
-  let physNodes = null;
-  function physE(a) { return Math.sqrt(0.315 / (a * a * a) + 0.685); }
-  // tau(a0 -> a1) = integral d ln a / (a^2 E(a)); Simpson (512 panels). Diagnostic clock only.
-  function physTauBetween(a0, a1) {
-    if (!(a1 > a0)) return 0;
-    const n = 512, u0 = Math.log(a0), du = (Math.log(a1) - u0) / n;
-    let acc = 0;
-    for (let i = 0; i <= n; i++) {
-      const a = Math.exp(u0 + du * i);
-      acc += (1 / (a * a * physE(a))) * (i === 0 || i === n ? 1 : (i % 2 ? 4 : 2));
-    }
-    return acc * du / 3;
-  }
-  // The physical state lives on ONE canonical, history-independent lattice of epochs
-  //   a_k = a_init * exp(k * PHYS_DLNA)   U   { a(z_m) : z_m in PHYS_NODE_Z }.
-  // A frame at epoch a_T displays the state of the last node a_n <= a_T (exactly a_T for milestone
-  // epochs), so the N-body AND the seed ledger are bit-identical for every capture schedule
-  // (--stride, dwell, settle frames, milestone subsets).
-  function physBuildNodes() {
-    const arr = [];
-    const n = Math.ceil(Math.log(PHYS_A_MAX / PHYS_A_INIT) / PHYS_DLNA);
-    for (let k = 0; k <= n; k++) arr.push(PHYS_A_INIT * Math.exp(k * PHYS_DLNA));
-    for (const z of PHYS_NODE_Z) {
-      const a = 1 / (1 + Math.max(z, -0.9999));
-      if (a > PHYS_A_INIT) arr.push(a);
-    }
-    arr.sort((x, y) => x - y);
-    const out = [arr[0]];
-    for (let i = 1; i < arr.length; i++) {
-      if (arr[i] > out[out.length - 1] * (1 + 1e-9)) out.push(arr[i]);
-    }
-    return out;
-  }
-  function physReset() { PHYS.idx = 0; PHYS.a = PHYS_A_INIT; PHYS.tau = 0.0; PHYS.steps = 0; physNodes = null; }
-  window.__physReset = physReset;
-
   window.__SHBT_ENGINE__ = {
     reset_to_primordial: () => window.reset_to_primordial(),
     setRedshift: (z) => engine.set_redshift(z),
@@ -494,63 +429,6 @@ async function boot() {
       refreshHud(m);
       return m;
     },
-    // Physical, history-independent offline step (see PHYS_* above). Advances the KDK to the
-    // requested redshift in Delta ln a <= PHYS_DLNA sub-steps, then renders `settle` (>= 1)
-    // frames at Delta a = 0. Returns the final HUD metrics.
-    stepPhysical: async (z, pos, look, opts) => {
-      const settle = Math.max(1, (opts && opts.settle) || 0);
-      const sync = async () => {
-        const dev = window.__gpuDevice || (engine ? engine.device : null);
-        if (dev && dev.queue && dev.queue.onSubmittedWorkDone) await dev.queue.onSubmittedWorkDone();
-      };
-      if (!physNodes) physNodes = physBuildNodes();
-      const aT = 1 / (1 + Math.max(z, -0.9999));
-      while (PHYS.idx + 1 < physNodes.length && physNodes[PHYS.idx + 1] <= aT * (1 + 1e-12)) {
-        const aPrev = physNodes[PHYS.idx], aNext = physNodes[PHYS.idx + 1];
-        await engine.advance_physical(1 / aPrev - 1, 1 / aNext - 1);
-        await sync();
-        PHYS.tau += physTauBetween(aPrev, aNext);
-        PHYS.idx += 1; PHYS.a = aNext; PHYS.steps += 1;
-      }
-      engine.set_speed(0.0);
-      for (let i = 0; i < settle; i++) {
-        await engine.update_cosmic_state(z, pos[0], pos[1], pos[2], look[0], look[1], look[2]);
-        if (captureCtx) {
-          const px = await engine.capture_frame_rgba(PHYS_DT);
-          await sync();
-          const c = captureCtx.canvas;
-          captureCtx.putImageData(new ImageData(new Uint8ClampedArray(px), c.width, c.height), 0, 0);
-        } else {
-          await engine.step_frame(PHYS_DT);
-          await sync();
-        }
-      }
-      const m = JSON.parse(engine.hud_json());
-      refreshHud(m);
-      return m;
-    },
-    renderOnly: async (z, pos, look, n) => {
-      engine.set_speed(0.0);
-      for (let i = 0; i < Math.max(1, n || 1); i++) {
-        await engine.update_cosmic_state(z, pos[0], pos[1], pos[2], look[0], look[1], look[2]);
-        if (captureCtx) {
-          const px = await engine.capture_frame_rgba(PHYS_DT);
-          const c = captureCtx.canvas;
-          captureCtx.putImageData(new ImageData(new Uint8ClampedArray(px), c.width, c.height), 0, 0);
-        } else {
-          await engine.step_frame(PHYS_DT);
-        }
-        await window.__SHBT_ENGINE__.syncGpu();
-      }
-      const m = JSON.parse(engine.hud_json());
-      refreshHud(m);
-      return m;
-    },
-    setPhysicalNodes: (zs) => { PHYS_NODE_Z = Array.from(zs); physNodes = null; },
-    setPmOnly: (on) => engine.set_pm_only(on),
-    advancePhysical: async (zFrom, zTo) => { await engine.advance_physical(zFrom, zTo); await window.__SHBT_ENGINE__.syncGpu(); },
-    physicalClock: () => ({ a: PHYS.a, tau: PHYS.tau, steps: PHYS.steps, idx: PHYS.idx }),
-    resetPhysicalClock: () => physReset(),
     syncGpu: async () => {
       const device = window.__gpuDevice || (engine ? engine.device : null);
       if (device && device.queue && device.queue.onSubmittedWorkDone) {
@@ -564,7 +442,7 @@ async function boot() {
     get_current_f_load: () => engine.get_current_f_load(),
     get_kappa_max: () => engine.get_kappa_max(),
     get_gamma_max: () => engine.get_gamma_max(),
-    reset_deterministic: () => { physReset(); return engine.reset_deterministic(); },
+    reset_deterministic: () => engine.reset_deterministic(),
   };
 
   // Spec Step 1.3: Deterministic synchronous frame advance on window
@@ -593,11 +471,7 @@ async function boot() {
     }
 
     if (pos !== null && look !== null && z !== undefined) {
-      if (window.__SHBT_LEGACY_STEPPING__) {
-        await window.__SHBT_ENGINE__.stepOffline(1.0 / 60.0, z, pos, look);
-      } else {
-        await window.__SHBT_ENGINE__.stepPhysical(z, pos, look, { settle: 0 });
-      }
+      await window.__SHBT_ENGINE__.stepOffline(1.0 / 60.0, z, pos, look);
     } else {
       const a_start = 1e-14;
       const a_end = 2.0;

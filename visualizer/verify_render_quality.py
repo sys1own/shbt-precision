@@ -2,9 +2,9 @@
 """
 visualizer/verify_render_quality.py
 Automated visual inspection protocol for the SHBT WebGPU Tier-2 visualizer.
-Audits generated video artifacts and the 11 high-resolution milestone frames against
+Audits generated video artifacts and the 10 high-resolution milestone frames against
 strict quantitative rendering standards:
-1. File Existence & Size: full_cosmic_evolution.webm > 10 MB, all 11 milestone PNGs > 100 KB
+1. File Existence & Size: full_cosmic_evolution.webm > 10 MB, all 10 milestone PNGs > 100 KB
 2. No Black / Blank Frames: mean pixel brightness mu_I in [0.03, 0.65] across RGB channels
 3. No Color Explosions / Over-exposure: <= 2% pixels clipped to [255, 255, 255] (ACES anti-blowout check)
 4. No NaN / Infinity Glitches: zero single-pixel specular sparks (I > 100 * local mean) or NaN clusters
@@ -36,9 +36,8 @@ MILESTONE_FILES = [
     "06_cosmic_noon_peak_clustering.png",
     "07_mature_cosmic_web_7gyr.png",
     "08_present_epoch_universe.png",
-    "09_cosmic_web_14gyr.png",
-    "10_desitter_acceleration_voids.png",
-    "11_desitter_horizon_freeze.png",
+    "09_desitter_acceleration_voids.png",
+    "10_desitter_horizon_freeze.png",
 ]
 
 
@@ -67,7 +66,7 @@ def audit_image_quality(image_path: Path) -> Tuple[bool, Dict[str, any]]:
     # 1. Mean brightness
     mean_rgb = float(np.mean(rgb))
     # Allow early primordial / freeze to be dark but not 0
-    min_mean = 0.015 if ("01_" in image_path.name or "11_" in image_path.name) else 0.03
+    min_mean = 0.015 if ("01_" in image_path.name or "10_" in image_path.name) else 0.03
     max_mean = 0.65
     pass_brightness = min_mean <= mean_rgb <= max_mean
 
@@ -138,7 +137,7 @@ def audit_render_quality() -> bool:
             all_ok = False
 
     # 2. Milestone Stills Audit
-    print("\n[*] Auditing 11 Canonical Milestone Stills in recordings/ and milestones/...")
+    print("\n[*] Auditing 10 Canonical Milestone Stills in recordings/ and milestones/...")
     for check_dir in [RECORDINGS_DIR, MILESTONES_DIR]:
         print(f"\n  Checking Directory: {check_dir.name}/")
         if not check_dir.exists():
@@ -175,7 +174,7 @@ def audit_render_quality() -> bool:
     # 3. Sample Frames from Video
     print("\n[*] Sampling and Auditing Video Frames across Cosmological Epochs...")
     ffmpeg_exe = find_ffmpeg()
-    sample_timestamps = [12.87, 47.00, 53.40, 72.00, 74.15, 81.00]  # 74.15 s = t(z) 14.0 Gyr
+    sample_timestamps = [12.87, 47.00, 53.40, 72.00, 81.00]
     tmp_dir = RECORDINGS_DIR / "tmp_audit"
     tmp_dir.mkdir(exist_ok=True)
 
@@ -212,7 +211,7 @@ def audit_render_quality() -> bool:
 
     print("\n" + "=" * 78)
     if all_ok:
-        print("[SUCCESS] All 11 milestone images and video passed render quality audit with 100% compliance!")
+        print("[SUCCESS] All 10 milestone images and video passed render quality audit with 100% compliance!")
     else:
         print("[FAILURE] Render quality defects detected. Review logs and apply shader/recorder patches.")
     print("=" * 78 + "\n")

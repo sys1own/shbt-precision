@@ -644,16 +644,8 @@ fn fs_post(in: VertexOutput) -> @location(0) vec4<f32> {
     let eps_caustic = 0.08;
     let caustic_magnification = 1.0 / sqrt(
         det_jacobian * det_jacobian + eps_caustic * eps_caustic);
-    // Peak gate: the accent must localize genuine caustic cores, not the
-    // Poisson shot noise of the particle splat field. A pixel qualifies only
-    // when its radiance exceeds 3-6x its bilateral-smoothed surroundings, and
-    // the magnification is bounded so a near-critical Jacobian (kappa -> 1)
-    // cannot amplify unresolved sampling noise across the whole frame.
-    let y_filtered = calculate_luminance(filtered_a);
-    let peak_ratio = laplacian / (y_filtered + 0.04);
-    let peak_gate = smoothstep(3.0, 6.0, peak_ratio);
     let caustic_halo_accent = vec3<f32>(0.25, 0.75, 1.00)
-        * (laplacian * clamp(caustic_magnification, 1.0, 4.0) * 0.35 * peak_gate);
+        * (laplacian * caustic_magnification * 0.35);
 
     let raw_composite = (lensed_color + dark_glow_emission + caustic_rgb
         + caustic_halo_accent + causal_rgb + horizon_rgb + grid_rgb)

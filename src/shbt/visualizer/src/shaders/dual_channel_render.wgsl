@@ -252,27 +252,22 @@ fn sample_crystallization_flash(pos: vec3<f32>, time: f32) -> vec3<f32> {
 
 struct VertexOutput {
     @builtin(position) clip_position: vec4<f32>,
-    @location(0) @interpolate(flat) world_pos: vec3<f32>,
-    @location(1) @interpolate(flat) vis_factor: f32,
-    @location(2) @interpolate(flat) mass: f32,
+    @location(0) world_pos: vec3<f32>,
+    @location(1) vis_factor: f32,
+    @location(2) mass: f32,
     @location(3) point_coord: vec2<f32>,
-    @location(4) @interpolate(flat) branch_hash: f32,
-    @location(5) @interpolate(flat) seed_glow: f32,
-    @location(6) @interpolate(flat) causal_env: f32,
-    @location(7) @interpolate(flat) doppler_rgb: vec3<f32>,
-    @location(8) @interpolate(flat) linear_depth: f32,
-    @location(9) @interpolate(flat) landauer_debt: f32,
+    @location(4) branch_hash: f32,
+    @location(5) seed_glow: f32,
+    @location(6) causal_env: f32,
+    @location(7) doppler_rgb: vec3<f32>,
+    @location(8) linear_depth: f32,
+    @location(9) landauer_debt: f32,
     @location(10) @interpolate(flat) channel: u32,
     @location(11) @interpolate(flat) charge_flags: u32,
-    @location(12) @interpolate(flat) seed_debt: f32,
+    @location(12) seed_debt: f32,
     // Normalized incubation density ratio n_local/mean written by
     // cs_advance_particles (Thm 9.13 cyan precursor glow).
-    @location(13) @interpolate(flat) n_local: f32,
-    // Depth-slab weight (thin projection slab through the box centre).
-    @location(14) @interpolate(flat) slab_w: f32,
-    // Crystallization-flash emission: depends only on the particle centre and the epoch,
-    // so it is evaluated once per vertex instead of once per fragment (32-event loop).
-    @location(15) @interpolate(flat) flash_rgb: vec3<f32>,
+    @location(13) n_local: f32,
 };
 
 struct GBufferOutput {
@@ -286,36 +281,17 @@ fn compute_sph_radius(rho_b: f32, sigma: f32) -> f32 {
     // Compress radius as density increases to preserve fine filament threads
     let density_compression = pow(1.0 + 0.65 * rho_excess, -0.33333333);
     let topo_compression = 1.0 / (1.0 + 25.092857 * sigma * sigma);
-    let base_splat_radius = 1.0;
+    let base_splat_radius = 0.90;
     return base_splat_radius * density_compression * topo_compression;
 }
 
-// Two draws share one billboard vertex stage: the baryon pass (writes Channel A + B) and the
-// dark-branch pass (Channel-B ghosts only; its Channel-A target has an empty write mask, so the
-// zero Channel-A output of ghosts costs no blend work). Each pass culls the other class first.
 @vertex
 fn vs_particle_billboard(
     @builtin(vertex_index) vertex_index: u32,
     @builtin(instance_index) instance_index: u32,
 ) -> VertexOutput {
-    return billboard_vertex(vertex_index, instance_index, false);
-}
-
-@vertex
-fn vs_particle_billboard_dark(
-    @builtin(vertex_index) vertex_index: u32,
-    @builtin(instance_index) instance_index: u32,
-) -> VertexOutput {
-    return billboard_vertex(vertex_index, instance_index, true);
-}
-
-fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> VertexOutput {
     var out: VertexOutput;
     let p = particles[instance_index];
-    if ((p.channel == 1u) != dark_pass) {
-        out.clip_position = vec4<f32>(0.0, 0.0, -2.0, 1.0);
-        return out;
-    }
 
     // Comoving box [0, box] -> centered world coordinates [-box/2, box/2].
     var world = p.position - vec3<f32>(camera.params.y * 0.5);
@@ -323,9 +299,9 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
     // unwrap_transition (camera.params.z) goes 0 -> 1.
     world.z *= 1.0 - camera.params.z;
 
-    // Triangle-strip corner order (draw(0..4) per particle instance).
-    var corners = array<vec2<f32>, 4>(
-        vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(-1.0, 1.0), vec2<f32>(1.0, 1.0),
+    var corners = array<vec2<f32>, 6>(
+        vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(1.0, 1.0),
+        vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, 1.0), vec2<f32>(-1.0, 1.0),
     );
     var corner = corners[vertex_index];
 
@@ -349,23 +325,7 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
 
     var clip = camera.view_proj * vec4<f32>(world, 1.0);
 
-    // Thin projection slab: a full-box line-of-sight integral (~30 cells deep)
-    // averages the web away, so the visible matter is the Gaussian slab of
-    // thickness ~box/4 centred on the box centre (distance |cam - origin|).
-    // Outside ~2.2 sigma the particle is culled before rasterisation.
-    let slab_sigma = 0.12 * camera.params.y;
-    let slab_u = (clip.w - length(camera.aux.xyz)) / slab_sigma;
-    let slab_w = exp(-slab_u * slab_u);
-
     let z_cam = camera.params.w;
-    // Seed condensation window (z in [2, 30]): the only epochs where seed proximity
-    // (seed_glow / seed_debt) can reach the fragment stage.
-    let seed_window = z_cam <= 30.0 && z_cam >= 2.0;
-    // Early-out: slab-culled particles outside the seed window skip all remaining vertex work.
-    if (slab_w < 0.008 && !seed_window) {
-        out.clip_position = vec4<f32>(0.0, 0.0, -2.0, 1.0);
-        return out;
-    }
     let branch_hash = fract(sin(f32(instance_index) * 12.9898) * 43758.5453);
 
     // Emergent seed attractor markers: distance to the closest active
@@ -373,7 +333,7 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
     let u_norm = fract(p.position / camera.params.y);
     var d_min = 1.0e9;
     var seed_debt = 0.0;
-    let n_seeds = select(0u, min(seed_state[1], 256u), seed_window);
+    let n_seeds = min(seed_state[1], 256u);
     for (var si = 0u; si < n_seeds; si = si + 1u) {
         let seed = active_seeds[si];
         if (seed.position.w > 0.5) {
@@ -415,19 +375,12 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
     let max_px = max(camera.params2.w, min_px);
     let ref_dist = 280.0;
     let sph_radius = compute_sph_radius(rho_b, sigma);
-    // SPH kernel support: smoothing length h = ~2 d_p (d_p = box/64 interparticle
-    // spacing) so the particle lattice is resolved as a continuous density field
-    // rather than as a regular dot grid. 19 px at the 280-unit reference distance
-    // corresponds to a Gaussian sigma of ~2.2 box units.
-    // Linear-epoch regime (z > 5): the field is a smooth lattice (epoch gain 0.015), so the
-    // kernel relaxes to 5 px; fragment cost scales with the kernel area.
-    let kernel_px = mix(19.0, 5.0, smoothstep(5.0, 8.0, z_cam));
-    var splat_px = (kernel_px * max(sph_radius, 0.45) + 0.0 * (min_px + max_px)) * (ref_dist / cam_dist);
+    var splat_px = (min_px + (max_px - min_px) * sph_radius) * (ref_dist / cam_dist);
     // Early-universe fluid smoothing: for z > 15 low-density gas splats are
     // enlarged so Cartesian lattice points merge into a continuous medium.
     let early_fluid = smoothstep(15.0, 40.0, z_cam)
         * (1.0 - smoothstep(1.0, 3.0, rho_b));
-    splat_px = splat_px * (1.0 + 0.0 * early_fluid);
+    splat_px = splat_px * (1.0 + 0.5 * early_fluid);
 
     if (seed_glow > 0.0) {
         splat_px = splat_px * 1.15;
@@ -441,7 +394,7 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
     // de Sitter floor so late-time structure stays resolved.
     splat_px = splat_px * (1.0 + 0.15 * (1.0 - chi_redshift(z_cam)));
     // Absolute 16 px cap (spec) once the seed/branch/chi multipliers land; 1.2 px floor for smooth continuity.
-    splat_px = clamp(splat_px, 1.2, 36.0);
+    splat_px = clamp(splat_px, 1.2, 16.0);
     // Pixels -> NDC half-extent per axis (clip-space offset * w).
     let psize_x = splat_px * 2.0 / max(camera.params2.x, 1.0);
     let psize_y = splat_px * 2.0 / max(camera.params2.y, 1.0);
@@ -468,11 +421,6 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
     out.channel = p.channel;
     out.charge_flags = p.charge_flags;
     out.n_local = rho_b;
-    out.slab_w = slab_w;
-    out.flash_rgb = sample_crystallization_flash(world, z_cam * 0.01);
-    if (slab_w < 0.008 && seed_glow <= 0.0) {
-        out.clip_position = vec4<f32>(0.0, 0.0, -2.0, 1.0);
-    }
 
     // Relativistic Doppler beaming: line-of-sight velocity beta_los,
     // Doppler factor D = sqrt(1 - beta^2) / (1 - beta_los), cubic
@@ -544,10 +492,7 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     );
 
     let delta_b = max(0.0, rho_b - 0.85);
-    // Emission-measure transfer: collisional emissivity scales as rho^2, so the
-    // projected web carries the density contrast of the sampled field instead of
-    // the (nearly flat) column density; void cells (rho < 0.25) stay dark.
-    let void_weight = smoothstep(0.25, 0.90, rho_b);
+    let void_weight = smoothstep(0.85, 1.80, rho_b);
     if (void_weight <= 0.001 && !is_dark_branch) {
         discard;
     }
@@ -557,10 +502,7 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     let kappa_abs = 0.045;
     let d_tau = kappa_abs * delta_b;
     let self_absorbed_lum = 1.0 - exp(-d_tau);
-    let rho3 = rho_b * rho_b * rho_b;
-    let emission_measure = rho3 / (1.0 + 0.01 * rho3);
-    let slab_gain = in.slab_w;
-    let compressed_lum = void_weight * 0.020 * emission_measure * slab_gain + 0.0 * self_absorbed_lum;
+    let compressed_lum = void_weight * (self_absorbed_lum / (1.0 + 0.15 * pow(delta_b, 0.75)));
 
     // Unified cohesive astrophysical palette:
     // - Diffuse gas & filament envelopes (warm neutral amber)
@@ -611,7 +553,7 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     var glow_a = in.vis_factor * core_intensity * void_weight;
 
     // History crystallization shockwave (Enhancement 9).
-    glow_rgb += in.flash_rgb * core_intensity;
+    glow_rgb += sample_crystallization_flash(in.world_pos, z * 0.01 + in.linear_depth * 0.0) * core_intensity;
 
     // Emergent-seed starburst modulated by the instantaneous Landauer
     // dissipation P_debt = M_seed * 906 GW (shbt7 Phase 2): heavier
@@ -713,12 +655,7 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     let kappa = (in.mass * 0.05 + dark_ghost_weight * 0.2) * core_intensity
         + in.causal_env * 0.35 + in.seed_glow * 1.2 * core_intensity
         + debt_heat * 0.2;
-    // Observer causal-entropy budget lives on observer nodes only (causal_env is
-    // exactly zero on bulk particles). Writing vis_factor for every particle made
-    // the post pass's entropy ripple, (0.2,0.4,0.7)*sin(40*sum_overlaps), a blue
-    // high-frequency interference pattern of the splat overdraw count over the
-    // whole bulk, i.e. a rendering artifact rather than a physical signal.
-    let causal_entropy = in.vis_factor * clamp(in.causal_env, 0.0, 1.0);
+    let causal_entropy = in.vis_factor;
     output.passive_metric_distortion = vec4<f32>(
         gravitational_shear.x + in.causal_env * 0.02,
         gravitational_shear.y + in.causal_env * 0.02,

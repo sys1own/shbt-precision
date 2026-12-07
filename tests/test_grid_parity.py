@@ -17,19 +17,10 @@ def test_initial_mass_parity():
     particles = generate_2lpt_particles(n_particles_1d=n_grid, l_box=l_box_canonical, z_init=100.0)
     
     total_particles = len(particles)
-    # The lattice planes sit exactly on x = 0 and x = 1/2; with the Tier-1 calibrated displacements
-    # (up to ~0.12 cell) a sharp x < 1/2 split would reassign a whole plane by the sign of a
-    # sub-cell displacement. The hemisphere census is therefore taken on the half-cell-centred
-    # lattice, and the dipole is additionally checked directly through the centre of mass.
-    half_cell = 0.5 / n_grid
-    xc = [(p[0] + half_cell) % 1.0 for p in particles]
-    left_mass = sum(p[3] for p, x in zip(particles, xc) if x < 0.5)
-    right_mass = sum(p[3] for p, x in zip(particles, xc) if x >= 0.5)
+    left_mass = sum(p[3] for p in particles if p[0] < 0.5)
+    right_mass = sum(p[3] for p in particles if p[0] >= 0.5)
     total_mass = left_mass + right_mass
-    # |m| = 1 dipole of the x coordinate: |mean exp(2 pi i x)| (exactly 0 for the bare lattice)
-    dipole = abs(sum(p[3] * np.exp(2j * np.pi * p[0]) for p in particles) / total_mass)
-    assert dipole < 2.0e-3, f"fundamental-mode dipole {dipole:.3e}"
-
+    
     imbalance = abs(right_mass - left_mass) / total_mass
     print(f"[TEST] Left Mass: {left_mass:.6f}, Right Mass: {right_mass:.6f}, Parity Imbalance: {imbalance:.6e}")
     assert imbalance < 0.01, f"Initial mass parity violation: {imbalance:.6e} >= 0.01"

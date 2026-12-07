@@ -58,10 +58,6 @@ const GRID_DIM: u32 = 32;
 const BOX_SIZE: f32 = 200.0; // comoving Mpc/h
 const TARGET_FORMAT: TextureFormat = TextureFormat::Rgba16Float;
 const MAX_SEEDS: usize = 1024;
-/// 1 / H0 in Myr for H0 = 67.4 km/s/Mpc (977.792 Gyr km/s/Mpc / 67.4).
-const HUBBLE_TIME_MYR: f32 = 14_506.8;
-/// Seed accretion relaxation time as a fraction of the local Hubble time 1/H(a).
-const SEED_RELAX_HUBBLE_FRACTION: f32 = 0.02;
 const CAUSAL_NODE_COUNT: usize = 8;
 const TRACER_COUNT: u32 = 10_000;
 /// Wireframe past-light-cone spokes are drawn only for the top N
@@ -414,8 +410,6 @@ pub struct ShbtWebGpuEngine {
     emergence_cic_pipeline: ComputePipeline,
     emergence_detect_pipeline: ComputePipeline,
     emergence_track_pipeline: ComputePipeline,
-    emergence_compact_pipeline: ComputePipeline,
-    emergence_resolve_pipeline: ComputePipeline,
     // shbt13 Stage-3 lifecycle: carry + agglomerative merge passes.
     emergence_carry_pipeline: ComputePipeline,
     emergence_merge_pipeline: ComputePipeline,
@@ -436,24 +430,7 @@ pub struct ShbtWebGpuEngine {
     diag_power_pipeline: ComputePipeline,
     diag_phase_pipeline: ComputePipeline,
     compute_pipeline: ComputePipeline,
-    /// Second half of the true-KDK step (kick 2 after the PM field is re-solved at the drifted x).
-    advance_kick2_pipeline: ComputePipeline,
-    /// Particle-mesh self-gravity (pm_gravity.wgsl): deterministic fixed-point CIC deposit, separable
-    /// DFT Poisson solve with G(0) = 0, spectral gradient into the force_grid texture.
-    pm_bgl: BindGroupLayout,
-    pm_pipelines: Vec<ComputePipeline>,
-    pm_params_buffer: Buffer,
-    pm_dens_buffer: Buffer,
-    pm_wa_buffer: Buffer,
-    pm_wb_buffer: Buffer,
-    pm_rho_buffer: Buffer,
-    /// Validation mode: gravity only (PM); seed / GET / incubation / pressure channels and the
-    /// emergence passes are switched off.
-    pm_only: bool,
-    /// compute-only frame (no render passes): used by `advance_physical`
-    physics_only_frame: bool,
     render_pipeline: RenderPipeline,
-    render_pipeline_dark: RenderPipeline,
     post_pipeline: RenderPipeline,
     bloom_pipeline: RenderPipeline,
     bloom_bgl: BindGroupLayout,
@@ -583,9 +560,12 @@ pub struct ShbtWebGpuEngine {
     /// seed telemetry channel falls back to a CPU replica of the
     /// condensation kernel (headless-Chromium mapAsync limitation).
     cpu_fallback_errors: u32,
+    cpu_fallback: bool,
     #[allow(dead_code)] // read only under the wasm32 CPU fallback
+    cpu_particles: Option<Vec<particle::Particle>>,
     /// (seed_id, comoving position, banked mass) for CPU tracking.
     #[allow(dead_code)] // read only under the wasm32 CPU fallback
+    cpu_prev_seeds: Vec<(f32, [f32; 3], f32)>,
     emergent_seeds: Vec<EmergentSeed>,
     known_seed_ids: Vec<f32>,
     events: Vec<CrystallizationEventGpu>,
@@ -789,31 +769,6 @@ impl ShbtWebGpuEngine {
         )
     }
 
-    /// Serial, cell-ordered candidate compaction (`cs_compact_candidates`): makes the seed
-    /// candidate order independent of thread scheduling.
-    fn build_compact_pipeline(
-        device: &Device,
-        g0: &BindGroupLayout,
-        g1: &BindGroupLayout,
-        entry: &str,
-    ) -> ComputePipeline {
-        let shader = device.create_shader_module(ShaderModuleDescriptor {
-            label: Some("seed_emergence.wgsl (extra entry)"),
-            source: ShaderSource::Wgsl(include_str!("shaders/seed_emergence.wgsl").into()),
-        });
-        let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
-            label: Some("emergence compaction layout"),
-            bind_group_layouts: &[g0, g1],
-            push_constant_ranges: &[],
-        });
-        device.create_compute_pipeline(&ComputePipelineDescriptor {
-            label: Some(entry),
-            layout: Some(&layout),
-            module: &shader,
-            entry_point: entry,
-        })
-    }
-
     /// cs_sandbox_get (causal_point_get.wgsl): group 0 bindings 4-6 —
     /// sandbox observer records, the sandbox params uniform, and the
     /// engine particle buffer under its 48-byte layout.
@@ -947,8 +902,8 @@ impl ShbtWebGpuEngine {
         let g1 = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
             label: Some("dual_channel group1 layout"),
             entries: &[
-                Self::storage_entry(0, ShaderStages::VERTEX_FRAGMENT, true),
-                Self::uniform_entry(1, ShaderStages::VERTEX_FRAGMENT),
+                Self::storage_entry(0, ShaderStages::FRAGMENT, true),
+                Self::uniform_entry(1, ShaderStages::FRAGMENT),
                 Self::storage_entry(2, ShaderStages::VERTEX, true),
                 Self::storage_entry(3, ShaderStages::VERTEX, true),
             ],
@@ -1348,7 +1303,7 @@ impl ShbtWebGpuEngine {
             sample_count: 1,
             dimension: TextureDimension::D3,
             format: TextureFormat::Rgba16Float,
-            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST | TextureUsages::STORAGE_BINDING,
+            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST,
             view_formats: &[],
         });
         // Pure PM background field: a smooth, low-amplitude curl-free
@@ -1357,18 +1312,25 @@ impl ShbtWebGpuEngine {
         for z in 0..GRID_DIM {
             for y in 0..GRID_DIM {
                 for x in 0..GRID_DIM {
+                    let p = [
+                        x as f32 / GRID_DIM as f32,
+                        y as f32 / GRID_DIM as f32,
+                        z as f32 / GRID_DIM as f32,
+                    ];
                     let idx = (x + y * GRID_DIM + z * GRID_DIM * GRID_DIM) as usize;
-                    // rgb: gradient of the PM potential. It is zero until the first PM solve
-                    // (pm_gravity.wgsl) fills it from the evolved particle distribution; the former
-                    // static sinusoidal ripple injected a fixed box-scale (|m| <= 2) force pattern.
                     voxels[idx] = [
-                        0.0,
-                        0.0,
-                        0.0,
-                        // Alpha: evolved projected density rho/rho_bar for the GET entropic
-                        // channel (F_GET = -kappa_GET * grad ln rho_proj); uniform until the
-                        // first PM solve.
-                        1.0,
+                        (p[0] * 6.2831).sin() * (p[1] * 12.566).cos() * 0.02,
+                        (p[1] * 6.2831).sin() * (p[2] * 12.566).cos() * 0.02,
+                        (p[2] * 6.2831).sin() * (p[0] * 12.566).cos() * 0.02,
+                        // Alpha channel: projected mass density rho_proj
+                        // for the GET entropic force
+                        // F_GET = -kappa_GET * grad ln rho_proj (shbt8
+                        // Phase 1). Smooth positive proxy consistent
+                        // with the static PM potential; dynamic
+                        // condensation density lives in grid_density.
+                        1.0 + 0.25 * ((p[0] * 6.2831).cos() * (p[1] * 6.2831).cos()
+                            + (p[1] * 6.2831).cos() * (p[2] * 6.2831).cos()
+                            + (p[2] * 6.2831).cos() * (p[0] * 6.2831).cos()) / 3.0,
                     ];
                 }
             }
@@ -1682,7 +1644,7 @@ impl ShbtWebGpuEngine {
         });
         let seed_candidates_buffer = device.create_buffer(&BufferDescriptor {
             label: Some("emergence seed_candidates"),
-            size: (GRID_DIM * GRID_DIM * GRID_DIM) as u64 * 32,
+            size: (MAX_SEEDS * 32) as u64,
             usage: BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
@@ -1740,13 +1702,13 @@ impl ShbtWebGpuEngine {
         let seed_mass_grid_buffer = device.create_buffer(&BufferDescriptor {
             label: Some("Psi_nuc seed mass grid"),
             size: n_cells * 4,
-            usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
+            usage: BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
         let seed_potential_buffer = device.create_buffer(&BufferDescriptor {
             label: Some("regularized seed potential grid"),
             size: n_cells * 4,
-            usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
+            usage: BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
 
@@ -1937,10 +1899,6 @@ impl ShbtWebGpuEngine {
             emergence_carry_pipeline,
             emergence_merge_pipeline,
         ) = Self::build_emergence_pipelines(&device, &emergence_g0_bgl, &emergence_g1_bgl);
-        let emergence_compact_pipeline = Self::build_compact_pipeline(
-            &device, &emergence_g0_bgl, &emergence_g1_bgl, "cs_compact_candidates");
-        let emergence_resolve_pipeline = Self::build_compact_pipeline(
-            &device, &emergence_g0_bgl, &emergence_g1_bgl, "cs_track_resolve");
         let (sandbox_bgl, sandbox_get_pipeline) = Self::build_sandbox_pipeline(&device);
         let (diag_bgl, diag_clear_pipeline, diag_power_pipeline, diag_phase_pipeline) =
             Self::build_diag_pipelines(&device);
@@ -1974,44 +1932,6 @@ impl ShbtWebGpuEngine {
             module: &compute_shader,
             entry_point: "compute_thermodynamic_pressure",
         });
-        let advance_kick2_pipeline = device.create_compute_pipeline(&ComputePipelineDescriptor {
-            label: Some("nbody_pm kick-2 pipeline"),
-            layout: Some(&compute_pipeline_layout),
-            module: &compute_shader,
-            entry_point: "cs_advance_kick2",
-        });
-        let (pm_bgl, pm_pipelines) = Self::build_pm_pipelines(&device);
-        let pm_n3 = (GRID_DIM * GRID_DIM * GRID_DIM) as u64;
-        let pm_params_buffer = device.create_buffer(&BufferDescriptor {
-            label: Some("pm params"),
-            size: 16,
-            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let pm_dens_buffer = device.create_buffer(&BufferDescriptor {
-            label: Some("pm density (fixed point)"),
-            size: pm_n3 * 4,
-            usage: BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        let pm_wa_buffer = device.create_buffer(&BufferDescriptor {
-            label: Some("pm work A"),
-            size: pm_n3 * 3 * 8,
-            usage: BufferUsages::STORAGE | BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        let pm_wb_buffer = device.create_buffer(&BufferDescriptor {
-            label: Some("pm work B"),
-            size: pm_n3 * 3 * 8,
-            usage: BufferUsages::STORAGE | BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        let pm_rho_buffer = device.create_buffer(&BufferDescriptor {
-            label: Some("pm projected density"),
-            size: pm_n3 * 4,
-            usage: BufferUsages::STORAGE | BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
 
         let (render_bgl, render_g1_bgl) = Self::build_render_layouts(&device);
         let render_shader = device.create_shader_module(ShaderModuleDescriptor {
@@ -2038,39 +1958,7 @@ impl ShbtWebGpuEngine {
                 entry_point: "fs_render_dual_channel",
                 targets: &Self::dual_target_desc(),
             }),
-            // 4-vertex triangle strip per billboard (1.5x fewer vertex invocations than 2 triangles).
-            primitive: PrimitiveState { topology: PrimitiveTopology::TriangleStrip, ..Default::default() },
-            depth_stencil: None,
-            multisample: MultisampleState::default(),
-            multiview: None,
-        });
-
-        let render_pipeline_dark = device.create_render_pipeline(&RenderPipelineDescriptor {
-            label: Some("dual channel render pipeline (dark branch, Channel B only)"),
-            layout: Some(&render_pipeline_layout),
-            vertex: VertexState {
-                module: &render_shader,
-                entry_point: "vs_particle_billboard_dark",
-                buffers: &[],
-            },
-            fragment: Some(FragmentState {
-                module: &render_shader,
-                entry_point: "fs_render_dual_channel",
-                targets: &[
-                    Some(ColorTargetState {
-                        format: TARGET_FORMAT,
-                        blend: None,
-                        write_mask: ColorWrites::empty(),
-                    }),
-                    Some(ColorTargetState {
-                        format: TARGET_FORMAT,
-                        blend: Self::additive_blend(),
-                        write_mask: ColorWrites::ALL,
-                    }),
-                ],
-            }),
-            // 4-vertex triangle strip per billboard (1.5x fewer vertex invocations than 2 triangles).
-            primitive: PrimitiveState { topology: PrimitiveTopology::TriangleStrip, ..Default::default() },
+            primitive: PrimitiveState::default(),
             depth_stencil: None,
             multisample: MultisampleState::default(),
             multiview: None,
@@ -2138,8 +2026,6 @@ impl ShbtWebGpuEngine {
             emergence_cic_pipeline,
             emergence_detect_pipeline,
             emergence_track_pipeline,
-            emergence_compact_pipeline,
-            emergence_resolve_pipeline,
             emergence_carry_pipeline,
             emergence_merge_pipeline,
             emergence_convo_pipeline,
@@ -2152,18 +2038,7 @@ impl ShbtWebGpuEngine {
             diag_power_pipeline,
             diag_phase_pipeline,
             compute_pipeline,
-            advance_kick2_pipeline,
-            pm_bgl,
-            pm_pipelines,
-            pm_params_buffer,
-            pm_dens_buffer,
-            pm_wa_buffer,
-            pm_wb_buffer,
-            pm_rho_buffer,
-            pm_only: false,
-            physics_only_frame: false,
             render_pipeline,
-            render_pipeline_dark,
             post_pipeline,
             bloom_pipeline,
             bloom_bgl,
@@ -2263,6 +2138,14 @@ impl ShbtWebGpuEngine {
             debug_grid_stats: String::new(),
             drain_ticks: 0,
             cpu_fallback_errors: 0,
+            // On wasm targets GPU->CPU mapAsync is unreliable in several
+            // environments (headless SwiftShader destroys the external
+            // Instance — and the device with it — after only a few maps).
+            // Run the CPU telemetry replica from the start so the device
+            // is never destabilized; native targets keep GPU readback.
+            cpu_fallback: cfg!(target_arch = "wasm32"),
+            cpu_particles: None,
+            cpu_prev_seeds: Vec::new(),
             emergent_seeds: Vec::new(),
             known_seed_ids: Vec::new(),
             events: Vec::new(),
@@ -2513,6 +2396,10 @@ impl ShbtWebGpuEngine {
     /// emergent seed list + telemetry counters.
     fn drain_seed_readback(&mut self) {
         self.drain_ticks += 1;
+        if self.cpu_fallback {
+            self.cpu_emergence_tick();
+            return;
+        }
         let data = self.readback.slot.borrow_mut().take();
         if let Some(bytes) = data {
             let cand = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
@@ -2573,35 +2460,6 @@ impl ShbtWebGpuEngine {
         }
     }
 
-    /// Decode `[tracking_state(16B) | active_seeds(MAX_SEEDS x 32B)]` into the live seed list
-    /// (position.w is the liveness flag; merged-away defects are skipped).
-    fn decode_seed_table(bytes: &[u8]) -> Vec<EmergentSeed> {
-        let count = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize;
-        let n = count.min(MAX_SEEDS);
-        let mut seeds = Vec::with_capacity(n);
-        for i in 0..n {
-            let base = 16 + i * 32;
-            let f = |o: usize| {
-                f32::from_le_bytes([bytes[base + o], bytes[base + o + 1], bytes[base + o + 2], bytes[base + o + 3]])
-            };
-            if f(12) < 0.5 {
-                continue;
-            }
-            let m = f(16);
-            let p = f(24);
-            if m.is_finite() && m > 0.0 && m < 1.0e15 && p.is_finite() && p > 0.0 && p < 1.0e18 {
-                seeds.push(EmergentSeed {
-                    pos: [f(0), f(4), f(8)],
-                    mass_msun: m,
-                    m_dot: f(20),
-                    p_debt_gw: p,
-                    seed_id: f(28),
-                });
-            }
-        }
-        seeds
-    }
-
     /// Apply a decoded batch of emergent seed records to the cached
     /// telemetry state (crystallization events, totals, counters).
     fn absorb_seed_records(&mut self, seeds: Vec<EmergentSeed>) {
@@ -2648,10 +2506,292 @@ impl ShbtWebGpuEngine {
         let _ = total_debt;
     }
 
+    /// CPU replica of the condensation tri-pass (wasm fallback channel for
+    /// environments where GPU->CPU `mapAsync` readback is unavailable, e.g.
+    /// headless Chromium/SwiftShader). Mirrors `seed_emergence.wgsl`:
+    /// trilinear CIC deposit, normalized entropy demand, 26-NMS + 3x3x3
+    /// basin integration, and minimum-image tracking with accretion
+    /// carry-over. The GPU pipeline still runs; this only feeds the HUD
+    /// telemetry registers when the hardware readback path is dead.
+    fn cpu_emergence_tick(&mut self) {
+        if self.cpu_particles.is_none() {
+            self.cpu_particles = Some(particle::Particle::seed_lattice(
+                self.num_particles as usize,
+                BOX_SIZE,
+            ));
+        }
+        let particles = self.cpu_particles.as_ref().unwrap();
+        let dim = GRID_DIM as i32;
+        let n_cells = (dim * dim * dim) as usize;
+        let inv_cell = GRID_DIM as f32 / BOX_SIZE;
+        let mut grid = vec![0f32; n_cells];
+        for p in particles {
+            let gx = p.position[0] * inv_cell;
+            let gy = p.position[1] * inv_cell;
+            let gz = p.position[2] * inv_cell;
+            let bx = gx.floor() as i32;
+            let by = gy.floor() as i32;
+            let bz = gz.floor() as i32;
+            let fx = gx - bx as f32;
+            let fy = gy - by as f32;
+            let fz = gz - bz as f32;
+            for dz in 0..2 {
+                let wz = if dz == 1 { fz } else { 1.0 - fz };
+                let zc = ((bz + dz + dim) % dim) as usize;
+                for dy in 0..2 {
+                    let wy = if dy == 1 { fy } else { 1.0 - fy };
+                    let yc = ((by + dy + dim) % dim) as usize;
+                    for dx in 0..2 {
+                        let wx = if dx == 1 { fx } else { 1.0 - fx };
+                        let xc = ((bx + dx + dim) % dim) as usize;
+                        grid[zc * 1024 + yc * 32 + xc] += p.grav_mass * wx * wy * wz;
+                    }
+                }
+            }
+        }
+        let (f_cosmo, attempt_freq) = self.update_redshift_and_loading(self.redshift);
+        let n_limit = Self::cardy_limit_norm(self.redshift) as f32;
+        let mean_raw = (self.mean_raw_total / n_cells as f64) as f32;
+        // shbt13 Stage-3: the physical condensation threshold replaces the
+        // flat NMS floor —
+        //   delta_th(z) = (delta_c0 / Psi_nuc(z)) * (H/H0)^{1/3}
+        //                 * (1 - (10/33) f_load_cosmo)
+        // with delta_c0 = DELTA_N_THRESH_NORM (the canonical critical
+        // condensation threshold in normalized n = rho/rho_bar units).
+        // It scales with the physical background density so the comoving
+        // 26-neighbor stencil does not over-suppress thin-filament peaks,
+        // and it opens to the Psi_nuc = 1 floor below z = 18.
+        let delta_th_n = Self::condensation_threshold_norm(self.redshift, f_cosmo) as f32;
+        let psi_nuc = Self::psi_nuc(self.redshift) as f32;
+        let ratio = |raw: f32| -> f32 {
+            (raw / mean_raw.max(1e-5)) / n_limit
+        };
+        let n_of = |raw: f32| -> f32 { raw / mean_raw.max(1e-5) };
+        let pcg = |input: u32| -> u32 {
+            let state = input.wrapping_mul(747796405).wrapping_add(2891336453);
+            let word = ((state >> ((state >> 28) + 4)) ^ state).wrapping_mul(277803737);
+            (word >> 22) ^ word
+        };
+        let idx = |x: i32, y: i32, z: i32| -> usize {
+            (((z + dim) % dim) * 1024 + ((y + dim) % dim) * 32 + ((x + dim) % dim)) as usize
+        };
+        let cell_size = BOX_SIZE / GRID_DIM as f32;
+        let mut candidates: Vec<([f32; 3], f32)> = Vec::new();
+        let mut dbg_rmax = 0f32;
+        let mut dbg_ovmax = 0f32;
+        for z in 0..dim {
+            for y in 0..dim {
+                for x in 0..dim {
+                    let r_local = ratio(grid[idx(x, y, z)]);
+                    dbg_rmax = dbg_rmax.max(r_local);
+                    dbg_ovmax = dbg_ovmax
+                        .max((grid[idx(x, y, z)] / mean_raw.max(1e-5) - n_limit).max(0.0));
+                    // Barrierless condensation on overflow; instanton-gated
+                    // tunneling draw below the Cardy ceiling (shbt7 5.2).
+                    let mut tunneled = false;
+                    if r_local < 1.0 {
+                        let s_inst = Self::instanton_action(r_local as f64);
+                        let gamma_nuc = attempt_freq * (-s_inst).exp();
+                        let p_nuc = 1.0 - (-gamma_nuc * (1.0 / 60.0)).exp();
+                        let rng = pcg(
+                            (idx(x, y, z) as u32)
+                                ^ (self.frame_index as u32).wrapping_mul(2654435761),
+                        ) as f32
+                            / u32::MAX as f32;
+                        if rng >= p_nuc as f32 || r_local <= DELTA_N_THRESH_NORM {
+                            continue;
+                        }
+                        tunneled = true;
+                    } else if r_local - 1.0 <= DELTA_N_THRESH_NORM {
+                        continue;
+                    }
+                    let mut is_max = true;
+                    'nms: for dz in -1..=1 {
+                        for dy in -1..=1 {
+                            for dx in -1..=1 {
+                                if dx == 0 && dy == 0 && dz == 0 {
+                                    continue;
+                                }
+                                let n_idx = idx(x + dx, y + dy, z + dz);
+                                // Physical condensation threshold in
+                                // n-space: a peak is suppressed only when a
+                                // neighbor exceeds it by more than
+                                // delta_th(z), so marginally-subdominant
+                                // filament peaks survive (shbt13 Stage 3).
+                                let n_neigh = n_of(grid[n_idx]);
+                                let n_self = n_of(grid[idx(x, y, z)]);
+                                if n_neigh - n_self > delta_th_n
+                                    || (n_neigh == n_self && n_idx < idx(x, y, z))
+                                {
+                                    is_max = false;
+                                    break 'nms;
+                                }
+                            }
+                        }
+                    }
+                    if !is_max {
+                        continue;
+                    }
+                    let mut sum_overflow = 0f32;
+                    let mut wp = [0f32; 3];
+                    for dz in -1..=1 {
+                        for dy in -1..=1 {
+                            for dx in -1..=1 {
+                                let n_idx = idx(x + dx, y + dy, z + dz);
+                                let n_local_basin = grid[n_idx] / mean_raw.max(1e-5);
+                                // Overflow in absolute normalized units:
+                                // n_local - n_limit (bounded by the cell
+                                // content as n_limit -> 0 for z -> -1).
+                                // A tunneling nucleation has no overflow;
+                                // it deposits the register content it
+                                // tunnels (the full basin n_local) into the
+                                // seed defect.
+                                let contrib = if tunneled {
+                                    n_local_basin
+                                } else {
+                                    (n_local_basin - n_limit).max(0.0)
+                                };
+                                sum_overflow += contrib;
+                                wp[0] += ((x + dx) as f32 * cell_size) * contrib;
+                                wp[1] += ((y + dy) as f32 * cell_size) * contrib;
+                                wp[2] += ((z + dz) as f32 * cell_size) * contrib;
+                            }
+                        }
+                    }
+                    let c = [
+                        (wp[0] / sum_overflow.max(1e-6) + BOX_SIZE) % BOX_SIZE,
+                        (wp[1] / sum_overflow.max(1e-6) + BOX_SIZE) % BOX_SIZE,
+                        (wp[2] / sum_overflow.max(1e-6) + BOX_SIZE) % BOX_SIZE,
+                    ];
+                    // Quintic nucleation mollifier (Thm 9.14, open floor):
+                    // Psi_nuc = 1 for z <= 18 — no suppression below the
+                    // onset window; 0 for z >= 30; C^2-smooth between.
+                    candidates.push((c, sum_overflow * SEED_MASS_NORM * psi_nuc));
+                }
+            }
+        }
+        // Dynamic pooling (shbt13): candidates may exceed the pool; the
+        // union of this frame's detections and the carried-over pool is
+        // merged agglomeratively and truncated at SEED_POOL_CAP by mass.
+        candidates.truncate(MAX_SEEDS);
+        let dt = 1.0f32 / 60.0;
+        let mut next_prev: Vec<(f32, [f32; 3], f32)> = Vec::new();
+        let mut records: Vec<EmergentSeed> = Vec::new();
+        let mut matched_count = 0u32;
+        let prev_n = self.cpu_prev_seeds.len();
+        let mut prev_claimed = vec![false; prev_n];
+        for (cand_idx, (pos, cand_mass)) in candidates.iter().enumerate() {
+            let mut matched_id = -1f32;
+            let mut matched_j = usize::MAX;
+            let mut min_dist = TRACK_RADIUS_MPC;
+            let mut prev_mass = 0f32;
+            for (j, &(pid, ppos, pmass)) in self.cpu_prev_seeds.iter().enumerate() {
+                let mut diff = [
+                    (pos[0] - ppos[0]).abs(),
+                    (pos[1] - ppos[1]).abs(),
+                    (pos[2] - ppos[2]).abs(),
+                ];
+                for d in diff.iter_mut() {
+                    *d = d.min(BOX_SIZE - *d);
+                }
+                let dist = (diff[0] * diff[0] + diff[1] * diff[1] + diff[2] * diff[2]).sqrt();
+                if dist < min_dist {
+                    min_dist = dist;
+                    matched_id = pid;
+                    matched_j = j;
+                    prev_mass = pmass;
+                }
+            }
+            if matched_id < 0.0 {
+                matched_id = (cand_idx + 100) as f32;
+                prev_mass = *cand_mass;
+            } else {
+                matched_count += 1;
+                prev_claimed[matched_j] = true;
+            }
+            let accreted = (prev_mass * (1.0 - 0.019881818) + cand_mass * 0.019881818).clamp(1.0e7, 5.0e10);
+            let m_dot = (accreted - prev_mass) / dt;
+            records.push(EmergentSeed {
+                pos: *pos,
+                mass_msun: accreted,
+                m_dot,
+                p_debt_gw: (accreted as f64 * LANDAUER_RATE) as f32,
+                seed_id: matched_id,
+            });
+        }
+        // Defect persistence (shbt13 Stage-3 Stage-B): a condensed
+        // topological defect does not evaporate when the instantaneous
+        // detection field dips below the threshold; unmatched pool
+        // entries carry over and only die through merging.
+        for (j, &(pid, ppos, pmass)) in self.cpu_prev_seeds.iter().enumerate() {
+            if !prev_claimed[j] {
+                let m = pmass.clamp(1.0e7, 5.0e10);
+                records.push(EmergentSeed {
+                    pos: ppos,
+                    mass_msun: m,
+                    m_dot: 0.0,
+                    p_debt_gw: (m as f64 * LANDAUER_RATE) as f32,
+                    seed_id: pid,
+                });
+            }
+        }
+        // Agglomerative merging at r_merge = 1.25 * dx_cell: the earlier
+        // record absorbs mass, accretion rate (mass-weighted), and
+        // Landauer power of each near-neighbor (shbt13 Stage-3 Stage-C).
+        let r_merge2 = (1.25 * cell_size).powi(2);
+        let n_rec = records.len();
+        for i in 0..n_rec {
+            if records[i].mass_msun <= 0.0 {
+                continue;
+            }
+            for j in (i + 1)..n_rec {
+                if records[j].mass_msun <= 0.0 {
+                    continue;
+                }
+                let mut diff = [
+                    (records[i].pos[0] - records[j].pos[0]).abs(),
+                    (records[i].pos[1] - records[j].pos[1]).abs(),
+                    (records[i].pos[2] - records[j].pos[2]).abs(),
+                ];
+                for d in diff.iter_mut() {
+                    *d = d.min(BOX_SIZE - *d);
+                }
+                if diff[0] * diff[0] + diff[1] * diff[1] + diff[2] * diff[2] < r_merge2 {
+                    let mi = records[i].mass_msun;
+                    let mj = records[j].mass_msun;
+                    let mt = (mi + mj).min(5.0e10);
+                    // Momentum-consistent merge: M = M1 + M2; the survivor
+                    // keeps the earlier slot and its persistent id.
+                    records[i].m_dot = (mi * records[i].m_dot + mj * records[j].m_dot)
+                        / mt.max(1e-6);
+                    records[i].mass_msun = mt;
+                    records[i].p_debt_gw = (mt as f64 * LANDAUER_RATE) as f32;
+                    records[j].mass_msun = 0.0;
+                }
+            }
+        }
+        records.retain(|r| r.mass_msun > 0.0);
+        if records.len() > MAX_SEEDS {
+            // Pool saturation: keep the most massive live defects.
+            records.sort_by(|a, b| b.mass_msun.total_cmp(&a.mass_msun));
+            records.truncate(MAX_SEEDS);
+        }
+        for r in &records {
+            next_prev.push((r.seed_id, r.pos, r.mass_msun));
+        }
+        self.cpu_prev_seeds = next_prev;
+        let tot: f32 = records.iter().map(|r| r.mass_msun).sum();
+        self.debug_grid_stats = format!(
+            "cpu cands={} matched={} prev_n={} total={:.3e} rmax={:.4} ovmax={:.4} nlim={:.4}",
+            records.len(), matched_count, prev_n, tot, dbg_rmax, dbg_ovmax, n_limit,
+        );
+        self.absorb_seed_records(records);
+    }
+
     /// Enqueue the GPU->CPU copy of tracking state + active seed table and
     /// arm the async map (native targets resolve it on the next poll).
     fn issue_seed_readback(&mut self, encoder: &mut CommandEncoder) {
-        if self.readback.in_flight {
+        if self.readback.in_flight || self.cpu_fallback {
             return;
         }
         encoder.copy_buffer_to_buffer(
@@ -2681,7 +2821,7 @@ impl ShbtWebGpuEngine {
     /// Begin the async map of the staging buffer. The completion callback
     /// stashes the decoded bytes into `readback.slot` for the next frame.
     fn map_seed_readback(&mut self) {
-        if !self.readback.in_flight {
+        if !self.readback.in_flight || self.cpu_fallback {
             return;
         }
         if !self.readback.map_started {
@@ -2720,6 +2860,10 @@ impl ShbtWebGpuEngine {
             if self.readback.map_errors.load(Ordering::SeqCst) > 0 {
                 self.readback.map_errors.store(0, Ordering::SeqCst);
                 self.cpu_fallback_errors += 1;
+                #[cfg(target_arch = "wasm32")]
+                if self.cpu_fallback_errors > 4 {
+                    self.cpu_fallback = true;
+                }
                 self.readback.in_flight = false;
                 self.readback.map_started = false;
                 self.readback.staging = self.device.create_buffer(&BufferDescriptor {
@@ -2842,153 +2986,6 @@ impl ShbtWebGpuEngine {
             ],
         });
         (g0, g1)
-    }
-
-    /// WGSL prelude with the exact N = 32 twiddle table (f64 -> f32) for the separable DFT.
-    fn pm_twiddle_prelude() -> String {
-        let n = GRID_DIM as usize;
-        let lit = |v: f64| -> String {
-            let v = if v.abs() < 1.0e-12 { 0.0 } else { v };
-            let f = v as f32;
-            if f == 0.0 { "0.0".to_string() } else { format!("{:e}", f) }
-        };
-        let mut re = Vec::with_capacity(n);
-        let mut im = Vec::with_capacity(n);
-        for k in 0..n {
-            let ang = 2.0 * std::f64::consts::PI * (k as f64) / (n as f64);
-            re.push(lit(ang.cos()));
-            im.push(lit(ang.sin()));
-        }
-        format!(
-            "var<private> TW_RE: array<f32, {n}> = array<f32, {n}>({});\nvar<private> TW_IM: array<f32, {n}> = array<f32, {n}>({});\n",
-            re.join(", "),
-            im.join(", "),
-            n = n
-        )
-    }
-
-    fn build_pm_pipelines(device: &Device) -> (BindGroupLayout, Vec<ComputePipeline>) {
-        let storage = |binding: u32, read_only: bool| BindGroupLayoutEntry {
-            binding,
-            visibility: ShaderStages::COMPUTE,
-            ty: BindingType::Buffer {
-                ty: BufferBindingType::Storage { read_only },
-                has_dynamic_offset: false,
-                min_binding_size: None,
-            },
-            count: None,
-        };
-        let bgl = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
-            label: Some("pm gravity layout"),
-            entries: &[
-                BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: ShaderStages::COMPUTE,
-                    ty: BindingType::Buffer {
-                        ty: BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                },
-                storage(1, true),
-                storage(2, false),
-                storage(3, false),
-                storage(4, false),
-                BindGroupLayoutEntry {
-                    binding: 5,
-                    visibility: ShaderStages::COMPUTE,
-                    ty: BindingType::StorageTexture {
-                        access: StorageTextureAccess::WriteOnly,
-                        format: TextureFormat::Rgba16Float,
-                        view_dimension: TextureViewDimension::D3,
-                    },
-                    count: None,
-                },
-                storage(6, false),
-            ],
-        });
-        let src = format!(
-            "{}{}",
-            Self::pm_twiddle_prelude(),
-            include_str!("shaders/pm_gravity.wgsl")
-        );
-        let module = device.create_shader_module(ShaderModuleDescriptor {
-            label: Some("pm_gravity.wgsl"),
-            source: ShaderSource::Wgsl(src.into()),
-        });
-        let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
-            label: Some("pm gravity pipeline layout"),
-            bind_group_layouts: &[&bgl],
-            push_constant_ranges: &[],
-        });
-        let names = [
-            "pm_clear", "pm_deposit", "pm_load", "fwd_x", "fwd_y", "fwd_z", "pm_greens", "inv_x",
-            "inv_y", "inv_z", "pm_store",
-        ];
-        let pipelines = names
-            .iter()
-            .map(|n| {
-                device.create_compute_pipeline(&ComputePipelineDescriptor {
-                    label: Some(n),
-                    layout: Some(&layout),
-                    module: &module,
-                    entry_point: n,
-                })
-            })
-            .collect();
-        (bgl, pipelines)
-    }
-
-    fn pm_bind_group(&self) -> BindGroup {
-        let force_view = self.force_tex.create_view(&TextureViewDescriptor::default());
-        self.device.create_bind_group(&BindGroupDescriptor {
-            label: Some("pm gravity bind group"),
-            layout: &self.pm_bgl,
-            entries: &[
-                BindGroupEntry { binding: 0, resource: self.pm_params_buffer.as_entire_binding() },
-                BindGroupEntry {
-                    binding: 1,
-                    resource: self.particle_buffers[self.buffer_index].as_entire_binding(),
-                },
-                BindGroupEntry { binding: 2, resource: self.pm_dens_buffer.as_entire_binding() },
-                BindGroupEntry { binding: 3, resource: self.pm_wa_buffer.as_entire_binding() },
-                BindGroupEntry { binding: 4, resource: self.pm_wb_buffer.as_entire_binding() },
-                BindGroupEntry { binding: 5, resource: BindingResource::TextureView(&force_view) },
-                BindGroupEntry { binding: 6, resource: self.pm_rho_buffer.as_entire_binding() },
-            ],
-        })
-    }
-
-    /// Encode one complete PM solve from the current particle positions into the force_grid texture.
-    /// Every stage is a fixed-order integer or per-output-element computation, so the field is a pure
-    /// function of the particle positions (no dependence on thread scheduling).
-    fn encode_pm_solve(&self, encoder: &mut CommandEncoder) {
-        let bg = self.pm_bind_group();
-        let n3 = GRID_DIM * GRID_DIM * GRID_DIM;
-        let wg = |n: u32| (n + 63) / 64;
-        let mut cpass = encoder.begin_compute_pass(&ComputePassDescriptor {
-            label: Some("pm gravity solve"),
-            timestamp_writes: None,
-        });
-        cpass.set_bind_group(0, &bg, &[]);
-        let plan: [(usize, u32); 11] = [
-            (0, wg(n3)),
-            (1, wg(self.num_particles)),
-            (2, wg(n3)),
-            (3, wg(n3)),
-            (4, wg(n3)),
-            (5, wg(n3)),
-            (6, wg(n3)),
-            (7, wg(3 * n3)),
-            (8, wg(3 * n3)),
-            (9, wg(3 * n3)),
-            (10, wg(n3)),
-        ];
-        for (i, groups) in plan {
-            cpass.set_pipeline(&self.pm_pipelines[i]);
-            cpass.dispatch_workgroups(groups, 1, 1);
-        }
     }
 
     fn compute_bind_group(&self) -> (BindGroup, BindGroup) {
@@ -3323,25 +3320,14 @@ impl ShbtWebGpuEngine {
     /// Advance the simulation timeline by `dt_seconds` and run one
     /// emergence -> nbody -> dual-channel -> composite frame.
     pub fn step(&mut self, dt_seconds: f64, target: Option<&TextureView>) {
-        // The N-body integration is slaved to the cosmic clock: the scale-factor increment of this
-        // frame is exactly the increment of the timeline, Delta tau = Delta a / (a_{1/2}^3 E(a_{1/2})).
-        // A paused / pinned clock (Delta a = 0) therefore leaves every particle untouched.
-        let a_prev = 1.0 / (1.0 + self.redshift.max(-0.9999));
         self.redshift = self.timeline.advance(dt_seconds);
-        let a_new = 1.0 / (1.0 + self.redshift.max(-0.9999));
-        let da = (a_new - a_prev).max(0.0);
-        let a_half = 0.5 * (a_prev + a_new);
+        let a_now = (1.0 / (1.0 + self.redshift.max(-0.9999))) as f32;
         let h_h0 = units::CosmologicalContext::h_of_z(self.redshift) as f32;
-        let dtau = if a_prev < 0.0099 || da <= 0.0 {
-            0.0
-        } else {
-            units::MetrologyPipeline::calculate_conformal_time_step(
-                da as f32,
-                a_half as f32,
-                units::e_growth(a_half) as f32,
-            )
-        };
-        self.step_with_params(a_prev as f32, da as f32, dtau, h_h0, dt_seconds, target);
+        let dt_code = (dt_seconds * self.timeline.speed * 3.0e8).min(0.05) as f32;
+        let dtau = dt_code;
+        let a_half_probe = a_now.max(1.0e-3);
+        let da = dtau * a_half_probe.powf(1.5) * h_h0;
+        self.step_with_params(a_now, da, dtau, h_h0, dt_seconds, target);
     }
 
     /// Parameterized simulation step executing emergence and N-body PM compute passes,
@@ -3356,9 +3342,6 @@ impl ShbtWebGpuEngine {
         target: Option<&TextureView>,
     ) {
         self.drain_seed_readback();
-        // Physical step <=> the cosmic clock advanced. Render-only frames (Delta tau = 0) never
-        // touch the particle table, the density / pressure grids or the seed ledger.
-        let evolve = dtau > 0.0 && da > 0.0;
 
         let frame = encode_mmio_frame(
             self.frame_index,
@@ -3404,42 +3387,14 @@ impl ShbtWebGpuEngine {
         );
         cosmo.mean_cell_fixed = (self.mean_raw_total * 1048576.0
             / (GRID_DIM * GRID_DIM * GRID_DIM) as f64) as f32;
-        if self.pm_only {
-            // gravity-only validation: zero the SHBT-specific force channels
-            cosmo.kappa_get = 0.0;
-            cosmo.cs_sq_scaled = 0.0;
-            cosmo.pressure_norm = 0.0;
-            cosmo.inv_m_box_msun = 0.0;
-        }
         self.queue
             .write_buffer(&self.cosmo_buffer, 0, bytemuck::bytes_of(&cosmo));
-        self.queue.write_buffer(
-            &self.pm_params_buffer,
-            0,
-            bytemuck::cast_slice(&[self.num_particles, BOX_SIZE.to_bits(), 0u32, 0u32]),
-        );
 
-        // Physical seed-ledger clock. `evolve` <=> the cosmic clock advanced (Delta tau > 0); the
-        // whole emergence / ledger pipeline is a pure function of the evolved particle state, the
-        // epoch and this Delta t, and is skipped (exact no-op) otherwise.
-        let a_end = (a_now + da).max(1.0e-6);
-        let a_half_p = 0.5 * (a_now + a_end);
-        let h_half = units::CosmologicalContext::h_of_z(1.0 / a_half_p as f64 - 1.0).max(1.0e-6) as f32;
-        // cosmic time of this step in Myr: dt = (1/H0) * da / (a_half * h(a_half))
-        let dt_myr = if evolve { HUBBLE_TIME_MYR * da / (a_half_p * h_half) } else { 0.0 };
-        // accretion relaxes over SEED_RELAX_HUBBLE_FRACTION of the local Hubble time:
-        // w = 1 - exp(-dt / tau_relax) = 1 - exp(-(da / a_half) / fraction)
-        let relax_w = if evolve {
-            1.0 - (-(da / a_half_p) / SEED_RELAX_HUBBLE_FRACTION).exp()
-        } else {
-            0.0
-        };
-        let epoch_seed = ((a_end.to_bits().wrapping_mul(2_654_435_761)) >> 8) as f32; // 24-bit, exact in f32
         let eparams = EmergenceParams {
             grid_dim: GRID_DIM,
             particle_count: self.num_particles,
             box_size: BOX_SIZE,
-            delta_t: dt_myr,
+            delta_t: dt_seconds.max(1e-4) as f32,
             redshift: self.redshift as f32,
             f_load: f_load as f32,
             // gamma_S: modular restoration rate |dw_vis/dz|(z) — the
@@ -3451,7 +3406,7 @@ impl ShbtWebGpuEngine {
             track_radius: TRACK_RADIUS_MPC,
             fixed_point_scale: FIXED_POINT_SCALE as f32,
             attempt_freq: attempt_freq as f32,
-            frame_seed: epoch_seed,
+            frame_seed: self.frame_index as f32,
             mean_density,
             // shbt9 resolution invariance: R_filter(z) in grid cells,
             // clamped to the compiled stencil radius.
@@ -3462,8 +3417,7 @@ impl ShbtWebGpuEngine {
             // _pad2.x: incubation Laplacian diffusion coefficient (cell
             // units; < 1/6 keeps the explicit scheme stable).
             // _pad2.y: seed-core regularization radius in grid cells.
-            // diffusion_coeff (cell units, < 1/6), seed core radius (cells), accretion weight
-            _pad2: [0.05, 1.5, relax_w],
+            _pad2: [0.05, 1.5, 0.0],
         };
         self.queue
             .write_buffer(&self.emergence_params_buffer, 0, bytemuck::bytes_of(&eparams));
@@ -3554,19 +3508,16 @@ impl ShbtWebGpuEngine {
             .write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&camera));
 
         // Per-frame zero-fill of the condensation registers.
-        // (physical steps only: render frames keep the grids of the last step)
-        if evolve {
-            let zeros = vec![0u8; (GRID_DIM * GRID_DIM * GRID_DIM * 4) as usize];
-            self.queue.write_buffer(&self.grid_density_buffer, 0, &zeros);
-            // shbt10: atomic hydro deposition grids are cleared per step;
-            // the dark ledger persists (time-integrated Stinespring record).
-            self.queue
-                .write_buffer(&self.rho_tot_atomic_buffer, 0, &zeros);
-            self.queue
-                .write_buffer(&self.rho_baryon_atomic_buffer, 0, &zeros);
-            self.queue
-                .write_buffer(&self.tracking_state_buffer, 0, &[0u8; 16]);
-        }
+        let zeros = vec![0u8; (GRID_DIM * GRID_DIM * GRID_DIM * 4) as usize];
+        self.queue.write_buffer(&self.grid_density_buffer, 0, &zeros);
+        // shbt10: atomic hydro deposition grids are cleared per frame;
+        // the dark ledger persists (time-integrated Stinespring record).
+        self.queue
+            .write_buffer(&self.rho_tot_atomic_buffer, 0, &zeros);
+        self.queue
+            .write_buffer(&self.rho_baryon_atomic_buffer, 0, &zeros);
+        self.queue
+            .write_buffer(&self.tracking_state_buffer, 0, &[0u8; 16]);
         self.queue.write_buffer(
             &self.tether_indirect_buffer,
             0,
@@ -3722,24 +3673,21 @@ impl ShbtWebGpuEngine {
             .create_command_encoder(&CommandEncoderDescriptor {
                 label: Some("emergence encoder"),
             });
-        let run_emergence = epoch_active && evolve && !self.pm_only;
-        if run_emergence {
-            // Ping-pong the tracking table: last step's active seeds become this step's
-            // prev_seeds for persistent-id matching.
-            encoder_a.copy_buffer_to_buffer(
-                &self.active_seeds_buffer,
-                0,
-                &self.prev_seeds_buffer,
-                0,
-                (MAX_SEEDS * 32) as u64,
-            );
-            // shbt13 Stage-3: clear the active pool and the claim flags (packed into
-            // tracking_state at offset 16) so track/carry/merge rebuild a clean lifecycle
-            // union each step.
-            encoder_a.clear_buffer(&self.active_seeds_buffer, 0, None);
-            encoder_a.clear_buffer(&self.tracking_state_buffer, 16, Some((MAX_SEEDS * 4) as u64));
-        }
-        if run_emergence {
+        // Ping-pong the tracking table: last frame's active seeds become
+        // this frame's prev_seeds for persistent-id matching.
+        encoder_a.copy_buffer_to_buffer(
+            &self.active_seeds_buffer,
+            0,
+            &self.prev_seeds_buffer,
+            0,
+            (MAX_SEEDS * 32) as u64,
+        );
+        // shbt13 Stage-3: clear the active pool and the claim flags
+        // (packed into tracking_state at offset 16) so track/carry/merge
+        // rebuild a clean lifecycle union each frame.
+        encoder_a.clear_buffer(&self.active_seeds_buffer, 0, None);
+        encoder_a.clear_buffer(&self.tracking_state_buffer, 16, Some((MAX_SEEDS * 4) as u64));
+        if epoch_active {
             let (g0, g1) = self.emergence_bind_groups();
             let mut cpass = encoder_a.begin_compute_pass(&ComputePassDescriptor {
                 label: Some("emergent condensation passes"),
@@ -3756,13 +3704,7 @@ impl ShbtWebGpuEngine {
             cpass.dispatch_workgroups((GRID_DIM + 3) / 4, (GRID_DIM + 3) / 4, (GRID_DIM + 3) / 4);
             // Stage-A: candidate-vs-pool matching, one thread per
             // candidate slot (shbt13: 16 workgroups cover all 1024).
-            // Stage-A0: serial cell-order compaction of the per-cell candidates.
-            cpass.set_pipeline(&self.emergence_compact_pipeline);
-            cpass.dispatch_workgroups(1, 1, 1);
             cpass.set_pipeline(&self.emergence_track_pipeline);
-            cpass.dispatch_workgroups((MAX_SEEDS as u32 + 63) / 64, 1, 1);
-            // Stage-A2: one-to-one inheritance (no double counting of a defect's mass).
-            cpass.set_pipeline(&self.emergence_resolve_pipeline);
             cpass.dispatch_workgroups((MAX_SEEDS as u32 + 63) / 64, 1, 1);
             // Stage-B: carry over unclaimed condensed defects.
             cpass.set_pipeline(&self.emergence_carry_pipeline);
@@ -3778,8 +3720,8 @@ impl ShbtWebGpuEngine {
             cpass.set_pipeline(&self.seed_potential_pipeline);
             cpass.dispatch_workgroups((GRID_DIM + 3) / 4, (GRID_DIM + 3) / 4, (GRID_DIM + 3) / 4);
         }
-        // Entropy streamline advection (Enhancement 3): advances only with the cosmic clock.
-        if epoch_active && evolve {
+        // Entropy streamline advection (Enhancement 3).
+        if epoch_active {
             let tbg = self.tracer_compute_bind_group();
             let mut cpass = encoder_a.begin_compute_pass(&ComputePassDescriptor {
                 label: Some("entropy tracer pass"),
@@ -3789,13 +3731,9 @@ impl ShbtWebGpuEngine {
             cpass.set_bind_group(0, &tbg, &[]);
             cpass.dispatch_workgroups((TRACER_COUNT + 63) / 64, 1, 1);
         }
-        if run_emergence && !self.physics_only_frame {
-            self.issue_seed_readback(&mut encoder_a);
-        }
+        self.issue_seed_readback(&mut encoder_a);
         self.queue.submit([encoder_a.finish()]);
-        if run_emergence && !self.physics_only_frame {
-            self.map_seed_readback();
-        }
+        self.map_seed_readback();
 
         // ---- Encoder B: Fast-PM + dual-channel render + composite ----
         let mut encoder = self
@@ -3803,47 +3741,23 @@ impl ShbtWebGpuEngine {
             .create_command_encoder(&CommandEncoderDescriptor {
                 label: Some("frame encoder"),
             });
-        if epoch_active && evolve {
+        if epoch_active {
             let (g0, g1) = self.compute_bind_group();
-            // shbt10 continuum hydro: fixed-point CIC deposit, then the thermodynamic pressure field
-            // p_gas = norm*T_b(z)*rho_b before the KDK kick interpolates its central differences.
-            {
-                let mut cpass = encoder.begin_compute_pass(&ComputePassDescriptor {
-                    label: Some("hydro pass"),
-                    timestamp_writes: None,
-                });
-                cpass.set_bind_group(0, &g0, &[]);
-                cpass.set_bind_group(1, &g1, &[]);
-                cpass.set_pipeline(&self.hydro_deposit_pipeline);
-                cpass.dispatch_workgroups((self.num_particles + 255) / 256, 1, 1);
-                cpass.set_pipeline(&self.hydro_pressure_pipeline);
-                cpass.dispatch_workgroups((GRID_DIM + 3) / 4, (GRID_DIM + 3) / 4, (GRID_DIM + 3) / 4);
-            }
-            // True KDK with PM self-gravity: solve the field at x_n -> kick 1 + drift -> re-solve at
-            // x_{n+1} -> kick 2. With dtau = 0 (settle / paused frames) the PM solves are skipped and
-            // the kicks vanish, so the particle state is untouched.
-            self.encode_pm_solve(&mut encoder);
-            {
-                let mut cpass = encoder.begin_compute_pass(&ComputePassDescriptor {
-                    label: Some("nbody_pm kick-1 + drift"),
-                    timestamp_writes: None,
-                });
-                cpass.set_bind_group(0, &g0, &[]);
-                cpass.set_bind_group(1, &g1, &[]);
-                cpass.set_pipeline(&self.compute_pipeline);
-                cpass.dispatch_workgroups((self.num_particles + 255) / 256, 1, 1);
-            }
-            self.encode_pm_solve(&mut encoder);
-            {
-                let mut cpass = encoder.begin_compute_pass(&ComputePassDescriptor {
-                    label: Some("nbody_pm kick-2"),
-                    timestamp_writes: None,
-                });
-                cpass.set_bind_group(0, &g0, &[]);
-                cpass.set_bind_group(1, &g1, &[]);
-                cpass.set_pipeline(&self.advance_kick2_pipeline);
-                cpass.dispatch_workgroups((self.num_particles + 255) / 256, 1, 1);
-            }
+            let mut cpass = encoder.begin_compute_pass(&ComputePassDescriptor {
+                label: Some("nbody_pm compute pass"),
+                timestamp_writes: None,
+            });
+            cpass.set_bind_group(0, &g0, &[]);
+            cpass.set_bind_group(1, &g1, &[]);
+            // shbt10 continuum hydro: fixed-point CIC deposit, then the
+            // thermodynamic pressure field p_gas = norm*T_b(z)*rho_b
+            // before the KDK kick interpolates its central differences.
+            cpass.set_pipeline(&self.hydro_deposit_pipeline);
+            cpass.dispatch_workgroups((self.num_particles + 255) / 256, 1, 1);
+            cpass.set_pipeline(&self.hydro_pressure_pipeline);
+            cpass.dispatch_workgroups((GRID_DIM + 3) / 4, (GRID_DIM + 3) / 4, (GRID_DIM + 3) / 4);
+            cpass.set_pipeline(&self.compute_pipeline);
+            cpass.dispatch_workgroups((self.num_particles + 255) / 256, 1, 1);
         }
         // shbt9 sandbox GET backaction (causal_point_get.wgsl Pass 3):
         // user-dispatched observers pull + FDT-stabilize nearby particles.
@@ -3882,11 +3796,6 @@ impl ShbtWebGpuEngine {
             0,
             byte_len,
         );
-        if self.physics_only_frame {
-            self.queue.submit([encoder.finish()]);
-            self.frame_index += 1;
-            return;
-        }
         {
             let visible_view = self
                 .visible_tex
@@ -3927,10 +3836,7 @@ impl ShbtWebGpuEngine {
             rpass.set_pipeline(&self.render_pipeline);
             rpass.set_bind_group(0, &bg, &[]);
             rpass.set_bind_group(1, &bg1, &[]);
-            rpass.draw(0..4, 0..self.num_particles);
-            // Dark-branch ghosts: Channel B only (Channel-A target write-masked off).
-            rpass.set_pipeline(&self.render_pipeline_dark);
-            rpass.draw(0..4, 0..self.num_particles);
+            rpass.draw(0..6, 0..self.num_particles);
 
             // Entropy streamline sprites (Enhancement 3).
             rpass.set_pipeline(&self.tracer_render_pipeline);
@@ -3955,7 +3861,7 @@ impl ShbtWebGpuEngine {
             rpass.draw_indirect(&self.tether_indirect_buffer, 0);
 
             // Causal-observer Fresnel ripple shells -> Channel B only.
-            if entropy_scale > 0.0 && self.show_observers {
+            if entropy_scale > 0.0 {
                 rpass.set_pipeline(&self.causal_pipeline);
                 rpass.set_bind_group(0, &self.empty_bg, &[]);
                 rpass.set_bind_group(1, &cbg, &[]);
@@ -4517,7 +4423,7 @@ impl ShbtWebGpuEngine {
         if let Some(metrics) = HudMetrics::from_frame(header_bytes) {
             self.redshift = metrics.redshift;
             self.timeline.seek(metrics.redshift);
-            // seed_count is NOT taken from the static header: it is a function of the evolved seed table only
+            self.seed_count = metrics.num_seeds;
         }
         Ok(())
     }
@@ -4575,11 +4481,7 @@ impl ShbtWebGpuEngine {
         self.timeline.seek(z_n);
 
         let h_h0 = units::CosmologicalContext::h_of_z(z_n) as f32;
-        let dtau = units::MetrologyPipeline::calculate_conformal_time_step(
-            da,
-            a_half,
-            units::e_growth(a_half as f64) as f32,
-        );
+        let dtau = units::MetrologyPipeline::calculate_conformal_time_step(da, a_half, h_h0);
 
         self.deterministic_step = (self.deterministic_step + 1).min(5400);
         self.step_with_params(a_n as f32, da, dtau, h_h0, 1.0 / 60.0, None);
@@ -4687,12 +4589,6 @@ impl ShbtWebGpuEngine {
         let zeros_seeds = vec![0u8; (MAX_SEEDS * 32) as usize];
         self.queue.write_buffer(&self.active_seeds_buffer, 0, &zeros_seeds);
         self.queue.write_buffer(&self.prev_seeds_buffer, 0, &zeros_seeds);
-        // persistent continuum-incubation state (Stinespring ledger, precursor mass, potential)
-        self.queue.write_buffer(&self.dark_ledger_buffer, 0, &zeros_grid);
-        self.queue.write_buffer(&self.seed_mass_grid_buffer, 0, &zeros_grid);
-        self.queue.write_buffer(&self.seed_potential_buffer, 0, &zeros_grid);
-        self.known_seed_ids.clear();
-        self.events.clear();
 
         self.emergent_seeds.clear();
         self.seed_count = 0;
@@ -4764,11 +4660,7 @@ impl ShbtWebGpuEngine {
             // For a < 0.0099, conformal drift / kick is bypassed by epoch gating anyway
             0.0
         } else {
-            units::MetrologyPipeline::calculate_conformal_time_step(
-                delta_a,
-                a_half,
-                units::e_growth(a_half as f64) as f32,
-            )
+            units::MetrologyPipeline::calculate_conformal_time_step(delta_a, a_half, h_h0)
         };
 
         self.step_with_params(a_curr, delta_a, dtau, h_h0, 1.0 / 60.0, None);
@@ -4998,7 +4890,7 @@ impl ShbtWebGpuEngine {
             self.readback.in_flight, self.readback.map_started,
             self.readback.map_calls.load(Ordering::SeqCst), self.readback.map_errors.load(Ordering::SeqCst),
             self.readback.map_err_text.lock().map(|t| t.clone()).unwrap_or_default(),
-            self.seed_count, false, self.debug_grid_stats, self.drain_ticks, self.redshift,
+            self.seed_count, self.cpu_fallback, self.debug_grid_stats, self.drain_ticks, self.redshift,
         )
     }
 }
@@ -5132,77 +5024,6 @@ impl ShbtWebGpuEngine {
         self.queue.write_buffer(&self.particle_buffers[0], 0, bytes);
         self.queue.write_buffer(&self.particle_buffers[1], 0, bytes);
         Ok(count as u32)
-    }
-
-    /// Enable / disable gravity-only validation mode (PM only).
-    #[wasm_bindgen]
-    pub fn set_pm_only(&mut self, on: bool) {
-        self.pm_only = on;
-    }
-
-    /// Physical, render-free KDK advance from redshift `z_from` to `z_target` in a single step
-    /// (Delta tau = Delta a / (a_half^3 E(a_half)), Delta a = a(z_target) - a(current)).
-    /// The epoch is pinned at `z_target` afterwards (timeline paused), so subsequent render
-    /// frames have Delta a = 0 and leave every particle untouched. Callers keep
-    /// Delta ln a <= ~0.04 per call so the symplectic step stays inside the validated regime.
-    #[wasm_bindgen]
-    pub async fn advance_physical(&mut self, z_from: f64, z_target: f64) -> Result<(), JsValue> {
-        let a_prev = 1.0 / (1.0 + z_from.max(-0.9999));
-        let a_new = 1.0 / (1.0 + z_target.max(-0.9999));
-        let da = (a_new - a_prev).max(0.0);
-        let a_half = 0.5 * (a_prev + a_new);
-        self.redshift = z_target;
-        self.timeline.seek(z_target);
-        self.timeline.playing = false;
-        let h_h0 = units::CosmologicalContext::h_of_z(z_target) as f32;
-        let dtau = if a_prev < 0.0099 || da <= 0.0 {
-            0.0
-        } else {
-            units::MetrologyPipeline::calculate_conformal_time_step(
-                da as f32,
-                a_half as f32,
-                units::e_growth(a_half) as f32,
-            )
-        };
-        self.physics_only_frame = true;
-        self.step_with_params(a_prev as f32, da as f32, dtau, h_h0, 1.0 / 60.0, None);
-        self.physics_only_frame = false;
-        if dtau > 0.0 && a_prev >= 0.0099 && !self.pm_only {
-            self.read_seed_state_blocking().await?;
-        }
-        Ok(())
-    }
-
-    /// Awaited, exact readback of the post-merge seed table after a physical step (the
-    /// deterministic ledger source for the HUD): copy -> map_async -> decode -> absorb.
-    async fn read_seed_state_blocking(&mut self) -> Result<(), JsValue> {
-        let size = 16 + (MAX_SEEDS as u64) * 32;
-        let staging = self.device.create_buffer(&BufferDescriptor {
-            label: Some("seed state staging (awaited)"),
-            size,
-            usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let mut enc = self
-            .device
-            .create_command_encoder(&CommandEncoderDescriptor { label: Some("seed state copy") });
-        enc.copy_buffer_to_buffer(&self.tracking_state_buffer, 0, &staging, 0, 16);
-        enc.copy_buffer_to_buffer(&self.active_seeds_buffer, 0, &staging, 16, (MAX_SEEDS * 32) as u64);
-        self.queue.submit([enc.finish()]);
-        let slice = staging.slice(..);
-        let (tx, rx) = futures_channel::oneshot::channel();
-        slice.map_async(MapMode::Read, move |r| {
-            let _ = tx.send(r);
-        });
-        self.device.poll(Maintain::Poll);
-        rx.await
-            .map_err(|_| JsValue::from_str("seed state map channel dropped"))?
-            .map_err(|e| JsValue::from_str(&format!("seed state map_async failed: {e:?}")))?;
-        let bytes = slice.get_mapped_range().to_vec();
-        staging.unmap();
-        let seeds = Self::decode_seed_table(&bytes);
-        self.absorb_seed_records(seeds);
-        Ok(())
     }
 
     #[wasm_bindgen]

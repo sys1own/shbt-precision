@@ -6,7 +6,6 @@ export function __wbg_get_shbtwebgpuengine_show_observers(a: number): number;
 export function __wbg_set_shbtwebgpuengine_deterministic_step(a: number, b: number): void;
 export function __wbg_set_shbtwebgpuengine_show_observers(a: number, b: number): void;
 export function __wbg_shbtwebgpuengine_free(a: number): void;
-export function shbtwebgpuengine_advance_physical(a: number, b: number, c: number): number;
 export function shbtwebgpuengine_capture_frame_rgba(a: number, b: number): number;
 export function shbtwebgpuengine_clear_camera_override(a: number): void;
 export function shbtwebgpuengine_clear_simulation_textures(a: number): void;
@@ -35,7 +34,6 @@ export function shbtwebgpuengine_set_glitch_intensity(a: number, b: number): voi
 export function shbtwebgpuengine_set_lensing_enabled(a: number, b: number): void;
 export function shbtwebgpuengine_set_lensing_scale(a: number, b: number): void;
 export function shbtwebgpuengine_set_playing(a: number, b: number): void;
-export function shbtwebgpuengine_set_pm_only(a: number, b: number): void;
 export function shbtwebgpuengine_set_projection(a: number, b: number): void;
 export function shbtwebgpuengine_set_projection_channel(a: number, b: number, c: number): void;
 export function shbtwebgpuengine_set_projection_regime(a: number, b: number): void;

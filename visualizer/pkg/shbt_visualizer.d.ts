@@ -12,17 +12,6 @@ export class ShbtWebGpuEngine {
 */
   static create(canvas_id: string): Promise<ShbtWebGpuEngine>;
 /**
-* Physical, render-free KDK advance from redshift `z_from` to `z_target` in a single step
-* (Delta tau = Delta a / (a_half^3 E(a_half)), Delta a = a(z_target) - a(current)).
-* The epoch is pinned at `z_target` afterwards (timeline paused), so subsequent render
-* frames have Delta a = 0 and leave every particle untouched. Callers keep
-* Delta ln a <= ~0.04 per call so the symplectic step stays inside the validated regime.
-* @param {number} z_from
-* @param {number} z_target
-* @returns {Promise<void>}
-*/
-  advance_physical(z_from: number, z_target: number): Promise<void>;
-/**
 * Render one frame into an offscreen RGBA8 target and resolve the
 * pixels to JS. Used when the WebGPU canvas cannot be composited
 * (e.g. headless Chromium / SwiftShader): the page blits the bytes
@@ -260,11 +249,6 @@ export class ShbtWebGpuEngine {
 */
   set_speed(speed: number): void;
 /**
-* Enable / disable gravity-only validation mode (PM only).
-* @param {boolean} on
-*/
-  set_pm_only(on: boolean): void;
-/**
 * @returns {number}
 */
   particle_count(): number;
@@ -472,7 +456,6 @@ export interface InitOutput {
   readonly __wbg_set_shbtwebgpuengine_deterministic_step: (a: number, b: number) => void;
   readonly __wbg_set_shbtwebgpuengine_show_observers: (a: number, b: number) => void;
   readonly __wbg_shbtwebgpuengine_free: (a: number) => void;
-  readonly shbtwebgpuengine_advance_physical: (a: number, b: number, c: number) => number;
   readonly shbtwebgpuengine_capture_frame_rgba: (a: number, b: number) => number;
   readonly shbtwebgpuengine_clear_camera_override: (a: number) => void;
   readonly shbtwebgpuengine_clear_simulation_textures: (a: number) => void;
@@ -501,7 +484,6 @@ export interface InitOutput {
   readonly shbtwebgpuengine_set_lensing_enabled: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_lensing_scale: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_playing: (a: number, b: number) => void;
-  readonly shbtwebgpuengine_set_pm_only: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_projection: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_projection_channel: (a: number, b: number, c: number) => void;
   readonly shbtwebgpuengine_set_projection_regime: (a: number, b: number) => void;
