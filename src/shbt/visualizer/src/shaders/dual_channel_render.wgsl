@@ -128,14 +128,20 @@ fn blackbody_to_linear_rgb(t_kelvin: f32) -> vec3<f32> {
     return pade_blackbody_rgb(t_kelvin);
 }
 
-// Thermodynamic mapping (Theorem 23 / shbt17):
-// Filaments: warm golden/amber (T_eff ~ 3000 - 4800 K)
-// Instanton cores: stellar-white / pale-blue (T_eff ~ 8500 - 24000 K)
+// Thermodynamic mapping (Theorem 23 / shbt17): the web's effective temperature follows the projected
+// overdensity on a log scale, u = log2(rho), piecewise-linear through
+//   rho 1-1.7 -> 5300-5800 K amber-gold (diffuse gas),  2.5 -> 6500 K gold,  4.3 -> 13500 K white-cyan,
+//   rho 8 -> 19300 K pale blue,  16+ -> ~21500 K blue-white (cores; seeds reach 24000 K)
+// and condensed instanton seeds (sigma > 1) are driven toward the 24000 K stellar-blue asymptote.
 fn compute_effective_temperature(rho_b: f32, sigma: f32) -> f32 {
-    let t_filament = 2800.0 + 1800.0 * tanh(0.40 * rho_b);
+    let u = clamp(log2(max(rho_b, 0.5)), -1.0, 7.0);
+    // Piecewise-linear in u: saturated amber-gold up to rho ~ 2.4, then a fast crossing of the low-chroma
+    // 7000-10000 K band (which reads as muddy beige on a dark ground) to blue-white by rho ~ 4.
+    let t_web = 4200.0 + 400.0 * clamp(u + 1.0, 0.0, 1.0) + 700.0 * clamp(u, 0.0, 1.0)
+        + 500.0 * clamp(u - 0.8, 0.0, 0.5) / 0.5 + 7000.0 * clamp(u - 1.3, 0.0, 0.8) / 0.8
+        + 5800.0 * clamp(u - 2.1, 0.0, 0.9) / 0.9 + 3000.0 * clamp(u - 3.0, 0.0, 1.8) / 1.8;
     let core_activation = tanh(0.35 * max(0.0, sigma - 1.0));
-    let t_core = (24000.0 - t_filament) * core_activation;
-    return clamp(t_filament + t_core, 2800.0, 24000.0);
+    return clamp(mix(t_web, 24000.0, core_activation), 4200.0, 24000.0);
 }
 
 fn compute_thermodynamic_state(rho_b: f32, sigma: f32, mass_seed: f32) -> vec4<f32> {
@@ -258,7 +264,10 @@ struct VertexOutput {
     @location(3) point_coord: vec2<f32>,
     @location(4) @interpolate(flat) branch_hash: f32,
     @location(5) @interpolate(flat) seed_glow: f32,
-    @location(6) @interpolate(flat) causal_env: f32,
+    // Channel-B stacking normalisation (replaces the retired, identically-zero causal_env): per-fragment
+    // convergence/shear are scaled by (K0 / splat_px)^2 / KAPPA_STACK so that the projected convergence is a
+    // kernel-size-independent surface density (a mass-conserving deposit) of order unity.
+    @location(6) @interpolate(flat) kappa_norm: f32,
     @location(7) @interpolate(flat) doppler_rgb: vec3<f32>,
     @location(8) @interpolate(flat) linear_depth: f32,
     @location(9) @interpolate(flat) landauer_debt: f32,
@@ -403,7 +412,7 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
     let cam_dist = max(1.0e-3, length(world - cam_pos_w));
     // Incubation density carried on pad.x. Before incubation ignites (z > 30)
     // or before grid deposit, default to mean density rho_b = 1.0.
-    var rho_b = p.pad.x;
+    var rho_b = p.pad.y;   // CIC-interpolated incubation density (pad.x is the NGP cell value used by the physics)
     if (z_cam > 30.0) {
         rho_b = 1.0;
     }
@@ -421,7 +430,7 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
     // corresponds to a Gaussian sigma of ~2.2 box units.
     // Linear-epoch regime (z > 5): the field is a smooth lattice (epoch gain 0.015), so the
     // kernel relaxes to 5 px; fragment cost scales with the kernel area.
-    let kernel_px = mix(19.0, 5.0, smoothstep(5.0, 8.0, z_cam));
+    let kernel_px = mix(11.0, 5.0, smoothstep(5.0, 8.0, z_cam));
     var splat_px = (kernel_px * max(sph_radius, 0.45) + 0.0 * (min_px + max_px)) * (ref_dist / cam_dist);
     // Early-universe fluid smoothing: for z > 15 low-density gas splats are
     // enlarged so Cartesian lattice points merge into a continuous medium.
@@ -446,8 +455,12 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
     let psize_x = splat_px * 2.0 / max(camera.params2.x, 1.0);
     let psize_y = splat_px * 2.0 / max(camera.params2.y, 1.0);
 
-    // Causal-point projection envelope: zeroed out to eliminate artificial concentric ripples
-    let causal_env = 0.0;
+    // Channel-B surface-density normalisation. The 19 px SPH kernel stacks ~10^2 splats per pixel, so the
+    // raw per-fragment weights (0.05-0.2) summed to kappa ~ 150 (max ~ 560) and gamma ~ 20-80; the post
+    // pass differentiates kappa to get the lens deflection, which then displaced the radiance lookup by
+    // tens of pixels (liquid swirls / salt-and-pepper speckle). Dividing by the splat area makes the
+    // deposited convergence independent of the kernel size; KAPPA_STACK sets the unit (p99 kappa ~ 1).
+    let kappa_norm = pow(KAPPA_REF_SPLAT_PX / max(splat_px, 1.0), 2.0) / KAPPA_STACK;
 
     clip.x += corner.x * psize_x * clip.w;
     clip.y += corner.y * psize_y * clip.w;
@@ -462,7 +475,7 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
     out.point_coord = corner * 0.5 + vec2<f32>(0.5);
     out.branch_hash = branch_hash;
     out.seed_glow = seed_glow;
-    out.causal_env = causal_env;
+    out.kappa_norm = kappa_norm;
     out.landauer_debt = p.landauer_debt;
     out.seed_debt = seed_debt;
     out.channel = p.channel;
@@ -558,23 +571,22 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     let d_tau = kappa_abs * delta_b;
     let self_absorbed_lum = 1.0 - exp(-d_tau);
     let rho3 = rho_b * rho_b * rho_b;
-    let emission_measure = rho3 / (1.0 + 0.01 * rho3);
+    let emission_measure = rho3 / (1.0 + 0.10 * rho3);
     let slab_gain = in.slab_w;
-    let compressed_lum = void_weight * 0.020 * emission_measure * slab_gain + 0.0 * self_absorbed_lum;
+    let compressed_lum = void_weight * 0.0095 * emission_measure * slab_gain + 0.0 * self_absorbed_lum;
 
-    // Unified cohesive astrophysical palette:
-    // - Diffuse gas & filament envelopes (warm neutral amber)
-    let col_diffuse  = vec3<f32>(0.55, 0.38, 0.22);
-    // - Condensing filament spines (warm solar gold)
-    let col_filament = vec3<f32>(0.95, 0.76, 0.38);
-    // - High-density seeds & cluster nodes (compact stellar white)
-    let col_seed     = vec3<f32>(1.00, 0.98, 0.95);
-
-    let t_fil = smoothstep(1.20, 3.80, rho_b);
-    let t_seed = smoothstep(0.70, 1.80, sigma);
-
-    var base_color = mix(col_diffuse, col_filament, t_fil);
-    base_color = mix(base_color, col_seed, t_seed);
+    // Planckian palette: the emission colour is the blackbody chromaticity of T_eff(rho) (Pade transfer,
+    // Theorem 17) normalised to unit peak channel, so luminance is carried by the emission measure below
+    // and temperature only sets the hue (gold -> white -> pale blue/cyan-white).
+    let col_seed = vec3<f32>(0.66, 0.84, 1.00);   // hot instanton core: blue-white (matches the 24000 K asymptote / ACES corona tint)
+    let t_planck = compute_effective_temperature(rho_b, min(in.seed_glow * 3.0, 8.0));
+    let bb = blackbody_to_linear_rgb(t_planck);
+    // The Pade/Helland blackbody chromaticities are display-referred (sRGB-encoded); decode to linear light
+    // before the additive splat accumulation and unit-luminance normalise, so the final sRGB encoding returns
+    // saturated gold / white / blue instead of lifting every hue toward pale tan.
+    let bb_lin = pow(bb / max(max(bb.r, bb.g), max(bb.b, 1.0e-4)), vec3<f32>(2.2));
+    let base_planck = bb_lin / max(dot(bb_lin, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.05);
+    var base_color = mix(base_planck, col_seed, smoothstep(0.7, 1.8, in.seed_glow));
 
     // Splat emission with clean Gaussian falloff
     var emission = base_color * (compressed_lum * splat_profile * 1.5);
@@ -711,18 +723,18 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     // keep per-particle weights small so stacked convergence resolves as
     // structure instead of saturating the dark-glow palette.
     let kappa = (in.mass * 0.05 + dark_ghost_weight * 0.2) * core_intensity
-        + in.causal_env * 0.35 + in.seed_glow * 1.2 * core_intensity
+        + in.seed_glow * 1.2 * core_intensity
         + debt_heat * 0.2;
     // Observer causal-entropy budget lives on observer nodes only (causal_env is
     // exactly zero on bulk particles). Writing vis_factor for every particle made
     // the post pass's entropy ripple, (0.2,0.4,0.7)*sin(40*sum_overlaps), a blue
     // high-frequency interference pattern of the splat overdraw count over the
     // whole bulk, i.e. a rendering artifact rather than a physical signal.
-    let causal_entropy = in.vis_factor * clamp(in.causal_env, 0.0, 1.0);
+    let causal_entropy = 0.0;
     output.passive_metric_distortion = vec4<f32>(
-        gravitational_shear.x + in.causal_env * 0.02,
-        gravitational_shear.y + in.causal_env * 0.02,
-        kappa,
+        gravitational_shear.x * in.kappa_norm,
+        gravitational_shear.y * in.kappa_norm,
+        kappa * in.kappa_norm,
         causal_entropy
     );
 
@@ -733,6 +745,8 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
 // First-principles 3D anisotropic ellipsoidal Gaussian splatting (D5 anchor)
 // ---------------------------------------------------------------------------
 const R0_D5: f32 = 1.380121;
+const KAPPA_REF_SPLAT_PX: f32 = 23.0;   // splat size at which the raw weights stack to kappa ~ 150
+const KAPPA_STACK: f32 = 320.0;         // raw stacked kappa mapped to ~1 (p99 of the canonical 14 Gyr field)
 const TOPO_FACTOR: f32 = 25.09285714; // 3513.0 / 140.0
 
 struct SplatVertexInput {

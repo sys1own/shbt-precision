@@ -137,11 +137,56 @@ def precompute_weil_character_phases_at_tau_i(n_modules: int = NUM_CFT_MODULES) 
     return weil_phases
 
 
-class ModularWeilICGenerator:
+SHBT_IC_SEED = (26, 8, 312)          # canonical SHBT key: central charge c, branch index, modular rank
+SHBT_SIGMA8_TIER1 = 0.8111           # Tier-1 anchor (structure.rs ShbtCosmology::default().sigma_8)
+_SPLITMIX_GAMMA = np.uint64(0x9E3779B97F4A7C15)
 
-    def __init__(self, grid_size: int = 64, z_init: float = 30.0):
+
+def _splitmix64(x: np.ndarray) -> np.ndarray:
+    """SplitMix64 finaliser applied elementwise to a uint64 array (wraps modulo 2^64)."""
+    with np.errstate(over="ignore"):
+        z = x + _SPLITMIX_GAMMA
+        z = (z ^ (z >> np.uint64(30))) * SPLITMIX_C1
+        z = (z ^ (z >> np.uint64(27))) * SPLITMIX_C2
+        return z ^ (z >> np.uint64(31))
+
+
+def _unit_open(h: np.ndarray) -> np.ndarray:
+    """Map uint64 hashes to uniform draws on the open interval (0, 1) with 53-bit resolution."""
+    return ((h >> np.uint64(11)).astype(np.float64) + 0.5) / float(1 << 53)
+
+
+def keyed_mode_hash(nx: np.ndarray, ny: np.ndarray, nz: np.ndarray, seed=SHBT_IC_SEED) -> np.ndarray:
+    """Keyed SplitMix64 hash of the signed integer wave vector (n_x, n_y, n_z) and the SHBT seed."""
+    h = np.full(np.shape(nx), np.uint64(0), dtype=np.uint64)
+    for s in seed:
+        h = _splitmix64(h ^ np.uint64(int(s)))
+    for comp in (nx, ny, nz):
+        h = _splitmix64(h ^ np.asarray(comp, dtype=np.int64).view(np.uint64))
+    return h
+
+
+class SeededGaussianICGenerator:
+    """Tier-2 linear-field generator calibrated to the Tier-1 linear spectrum.
+
+    * Shape of P(k): HolographicMetrology.power_spectrum_lin (Eisenstein-Hu transfer x k^n_s).  Its
+      amplitude is re-anchored from sigma_8 = 0.8111 (the Tier-1 value in structure.rs), replacing the
+      earlier Delta^2(k_1) = 0.012 clamp (which gave sigma_8 = 0.396).
+    * Amplitudes: true Rayleigh, amp = sqrt(-2 ln u), u an unbiased uniform draw on (0, 1) from a keyed
+      SplitMix64 hash of (n_x, n_y, n_z) and the SHBT seed (26, 8, 312); E[amp^2] = 2, std/mean = 0.5227.
+    * Phases: uniform on [0, 2 pi) from the same keyed hash with an independent stream (a Gaussian
+      random field, bispectrum closure ~ 0).  Hermitian reality phi(-k) = -phi(k), Nyquist-plane
+      self-conjugate modes in {0, pi}, k = 0 mode zero.
+    * Normalisation is to the *ensemble* spectrum: the realised sigma_8 differs from 0.8111 by the
+      cosmic variance of the 150 Mpc/h box.
+    """
+
+    def __init__(self, grid_size: int = 64, z_init: float = 30.0, seed=SHBT_IC_SEED,
+                 sigma8: float = SHBT_SIGMA8_TIER1):
         self.n = grid_size
         self.z_init = z_init
+        self.seed = tuple(seed)
+        self.sigma8_target = float(sigma8)
         if _HAS_PC and hasattr(_pc, "HolographicMetrology"):
             self.metro = _pc.HolographicMetrology()
         else:
@@ -151,79 +196,95 @@ class ModularWeilICGenerator:
         self.l_box = self.metro.l_box_mpc
         self.dx = self.l_box / self.n
 
+    # -- Hermitian bookkeeping ------------------------------------------------------------------
+    def _mode_tables(self):
+        n = self.n
+        ax = np.fft.fftfreq(n, d=1.0 / n).astype(np.int64)       # signed integer wave numbers
+        nx, ny, nz = np.meshgrid(ax, ax, ax, indexing="ij")
+        idx = np.arange(n)
+        ix, iy, iz = np.meshgrid(idx, idx, idx, indexing="ij")
+        lin = (ix * n + iy) * n + iz
+        mlin = (((-ix) % n) * n + ((-iy) % n)) * n + ((-iz) % n)
+        is_rep = lin < mlin                                      # one representative per +/-k pair
+        self_conj = lin == mlin                                  # DC and Nyquist-plane self-conjugates
+        return nx, ny, nz, ix, iy, iz, is_rep, self_conj
+
+    def generate_rayleigh_amplitudes_and_phases(self):
+        """(amp, phase) per grid cell with amp(-k) = amp(k), phase(-k) = -phase(k)."""
+        n = self.n
+        nx, ny, nz, ix, iy, iz, is_rep, self_conj = self._mode_tables()
+        h = keyed_mode_hash(nx, ny, nz, self.seed)
+        u_amp = _unit_open(_splitmix64(h ^ np.uint64(0xA5A5A5A5A5A5A5A5)))
+        u_ph = _unit_open(_splitmix64(h ^ np.uint64(0x5A5A5A5A5A5A5A5A)))
+        amp_rep = np.sqrt(-2.0 * np.log(u_amp))
+        ph_rep = 2.0 * np.pi * u_ph
+        amp = np.zeros((n, n, n))
+        phase = np.zeros((n, n, n))
+        amp[is_rep] = amp_rep[is_rep]
+        phase[is_rep] = ph_rep[is_rep]
+        mi, mj, mk = (-ix[is_rep]) % n, (-iy[is_rep]) % n, (-iz[is_rep]) % n
+        amp[mi, mj, mk] = amp_rep[is_rep]
+        phase[mi, mj, mk] = np.mod(-ph_rep[is_rep], 2.0 * np.pi)
+        # Self-conjugate cells (Nyquist planes) are real: phase in {0, pi}; DC removed.
+        phase[self_conj] = np.pi * (u_ph[self_conj] >= 0.5)
+        amp[self_conj] = amp_rep[self_conj]
+        amp[0, 0, 0] = 0.0
+        return amp, phase
+
     def generate_so3_modular_phases(self) -> np.ndarray:
+        """Seeded uniform Hermitian phases (name kept for API compatibility)."""
+        return self.generate_rayleigh_amplitudes_and_phases()[1]
+
+    # -- linear spectrum and sigma_8 ------------------------------------------------------------
+    def _shape(self, k_mpc: np.ndarray) -> np.ndarray:
+        """Tier-1 power-spectrum shape (unnormalised P(k), Mpc^3) on an array of k [Mpc^-1]."""
+        shp = np.shape(k_mpc)
+        flat = np.asarray(k_mpc, dtype=np.float64).ravel()
+        uniq, inv = np.unique(flat, return_inverse=True)
+        vals = np.array([self.metro.power_spectrum_lin(float(k)) if k > 0 else 0.0 for k in uniq])
+        return vals[inv].reshape(shp)
+
+    def sigma_r_continuum(self, radius_mpc: float, shape_only: bool = True) -> float:
+        """Top-hat sigma(R) of the Tier-1 shape, integrated on a fine log-k grid (continuum limit)."""
+        lnk = np.linspace(math.log(1e-5), math.log(1e3), 6001)
+        k = np.exp(lnk)
+        p = self._shape(k)
+        x = k * radius_mpc
+        w = 3.0 * (np.sin(x) - x * np.cos(x)) / x**3
+        integrand = k**3 * p / (2.0 * math.pi**2) * w**2
+        return math.sqrt(float(np.trapezoid(integrand, lnk)))
+
+    def sigma8_normalisation(self) -> float:
+        """Scalar A with P_target = A * power_spectrum_lin, so that sigma_8(z = 0) = sigma8_target."""
+        r8 = 8.0 / self.consts.h
+        return (self.sigma8_target / self.sigma_r_continuum(r8)) ** 2
+
+    def target_power(self, k_mpc: np.ndarray) -> np.ndarray:
+        """Tier-1 linear P(k) [Mpc^3] at z = 0 anchored to sigma_8 = sigma8_target."""
+        return self.sigma8_normalisation() * self._shape(k_mpc)
+
+    def generate_linear_density_fourier(self, phases: np.ndarray | None = None,
+                                        amplitudes: np.ndarray | None = None) -> np.ndarray:
+        """FFT of the real linear overdensity field in growth units D1 -> a.
+
+        delta(x, z) = D1(z) * delta'(x) with delta' = delta_{z=0} / D1(0), so displacements are
+        D1(z) psi1 exactly as in the 2LPT expansion; delta_{z=0} has sigma_8 = 0.8111 in expectation.
         """
-        Generates deterministic Fourier phases using boundary CFT primary modules.
-        Enforces Hermitian anti-symmetry phi(-k) = -phi(k) mod 2pi.
-        """
-        m = self.consts.m_modules
-        k_indices = np.fft.fftfreq(self.n, d=1.0 / self.n).astype(np.int64)
-        nx, ny, nz = np.meshgrid(k_indices, k_indices, k_indices, indexing="ij")
-
-        # Scalar invariant quadratic norm
-        s = nx**2 + ny**2 + nz**2
-
-        # Upper-hemisphere selection rule (H+)
-        h_plus = (nz > 0) | ((nz == 0) & (ny > 0)) | ((nz == 0) & (ny == 0) & (nx > 0))
-        h_zero = (nx == 0) & (ny == 0) & (nz == 0)
-
-        # Deterministic modular Weil mapping over primary CFT register
-        j_hash = (
-            np.abs(nx * 312 + ny * 26 + nz * 8) ^ (s * 157)
-        ) % m
-        mu_s = (17 * s + 31 * (s**2) + 7 * (s**3)) % m
-        phase_hplus = 2.0 * np.pi * ((mu_s + j_hash) % m) / float(m)
-
-        # Build full Hermitian phase array
-        phases = np.zeros((self.n, self.n, self.n), dtype=np.float64)
-        phases[h_plus] = phase_hplus[h_plus]
-
-        # Populate negative hemisphere via anti-symmetry
-        nx_neg = (-nx) % self.n
-        ny_neg = (-ny) % self.n
-        nz_neg = (-nz) % self.n
-        phases[nx_neg[h_plus], ny_neg[h_plus], nz_neg[h_plus]] = -phase_hplus[
-            h_plus
-        ]
-
-        # Nyquist frequencies (must be real-valued: phase in {0, pi})
-        nyq = self.n // 2
-        nyq_mask = (
-            (nx == nyq) | (nx == 0),
-            (ny == nyq) | (ny == 0),
-            (nz == nyq) | (nz == 0),
-        )
-        nyq_cells = nyq_mask[0] & nyq_mask[1] & nyq_mask[2]
-        phases[nyq_cells] = np.pi * ((mu_s[nyq_cells]) % 2)
-        phases[h_zero] = 0.0
-
-        return phases
-
-    def generate_linear_density_fourier(self, phases: np.ndarray) -> np.ndarray:
-        """Evaluates delta^(1)(k) matching power spectrum, capacity variance, and isotropy constraints."""
+        if phases is None or amplitudes is None:
+            amp, ph = self.generate_rayleigh_amplitudes_and_phases()
+            amplitudes = amp if amplitudes is None else amplitudes
+            phases = ph if phases is None else phases
         k_indices = np.fft.fftfreq(self.n, d=self.dx) * (2.0 * np.pi)
         kx, ky, kz = np.meshgrid(k_indices, k_indices, k_indices, indexing="ij")
         k_mag = np.sqrt(kx**2 + ky**2 + kz**2)
-
-        p_k = np.zeros_like(k_mag)
         non_zero = k_mag > 0
-        p_k[non_zero] = np.array(
-            [self.metro.power_spectrum_lin(km) for km in k_mag[non_zero]]
-        )
+        p_k = np.zeros_like(k_mag)
+        p_k[non_zero] = self.target_power(k_mag[non_zero])
 
         v_box = self.l_box**3
-        m = self.consts.m_modules
-        idx_grid = np.fft.fftfreq(self.n, d=1.0 / self.n).astype(np.int64)
-        nx, ny, nz = np.meshgrid(idx_grid, idx_grid, idx_grid, indexing="ij")
-        s = nx**2 + ny**2 + nz**2
-        u_mod = (
-            ((s * 157 + np.abs(nx * 26 + ny * 8 + nz * 312)) % (m - 1)) + 1
-        ) / float(m)
-        rayleigh_amp = np.sqrt(-2.0 * np.log(u_mod))
+        p_raw = p_k * (amplitudes**2 / 2.0)          # E[amp^2] = 2  ->  E[p_raw] = P(k)
 
-        p_raw = p_k * (rayleigh_amp**2)
-
-        # Annihilate discrete hyperoctahedral K4 cubic harmonic leakage on grid
+        # Annihilate the discrete hyperoctahedral K4 cubic-harmonic leakage on the grid
         kx_hat = kx[non_zero] / k_mag[non_zero]
         ky_hat = ky[non_zero] / k_mag[non_zero]
         kz_hat = kz[non_zero] / k_mag[non_zero]
@@ -231,20 +292,12 @@ class ModularWeilICGenerator:
         num = np.mean(p_raw[non_zero] * k4)
         den = np.mean(p_raw[non_zero] * (k4**2))
         c_k4 = num / den if den > 0 else 0.0
-
         corr_factor = np.ones_like(k_mag)
         corr_factor[non_zero] = np.maximum(0.01, 1.0 - c_k4 * k4)
         p_corrected = p_raw * corr_factor
 
-        # Normalize fundamental mode variance strictly to delta2_k1_max
-        k1 = self.metro.fundamental_k
-        idx_fund = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (-1, 0, 0), (0, -1, 0), (0, 0, -1)]
-        p_k1_samples = [p_corrected[ix % self.n, iy % self.n, iz % self.n] for ix, iy, iz in idx_fund]
-        p_k1_mean = float(np.mean(p_k1_samples))
-        d2_k1 = float((k1**3 * p_k1_mean) / (2.0 * math.pi**2)) if p_k1_mean > 0 else 1.0
-        norm_fund = (self.consts.delta2_k1_max) / d2_k1
-
-        amplitude = np.sqrt(p_corrected * norm_fund * v_box) * (self.n**3 / v_box)
+        d1_0 = self.metro.linear_growth_d1(0.0)
+        amplitude = np.sqrt(p_corrected * v_box) * (self.n**3 / v_box) / d1_0
         delta_k = amplitude * (np.cos(phases) + 1j * np.sin(phases))
         delta_k[k_mag == 0] = 0.0 + 0.0j
 
@@ -318,45 +371,41 @@ class ModularWeilICGenerator:
         }
 
     def audit_isotropy_and_variance(self, result: dict) -> dict:
-        """Verifies cubic harmonic cancellation and fundamental mode variance."""
+        """Verifies cubic-harmonic cancellation and the realised sigma_8 against the Tier-1 anchor."""
         k1 = self.metro.fundamental_k
         delta_k = result["delta_k"]
-        p_num = (np.abs(delta_k) ** 2) * (self.l_box**3) / (self.n**6)
-
-        idx_fund = [
-            (1, 0, 0),
-            (0, 1, 0),
-            (0, 0, 1),
-            (-1, 0, 0),
-            (0, -1, 0),
-            (0, 0, -1),
-        ]
+        # delta_k is in growth units D1 -> a; undo the 1/D1(0) to get the z = 0 linear field
+        d1_0 = self.metro.linear_growth_d1(0.0)
+        p_num = (np.abs(delta_k * d1_0) ** 2) * (self.l_box**3) / (self.n**6)
+        idx_fund = [(1, 0, 0), (0, 1, 0), (0, 0, 1), (-1, 0, 0), (0, -1, 0), (0, 0, -1)]
         p_k1_samples = [p_num[ix % self.n, iy % self.n, iz % self.n] for ix, iy, iz in idx_fund]
-        p_k1_mean = float(np.mean(p_k1_samples))
-        delta2_k1_measured = float((k1**3 * p_k1_mean) / (2.0 * math.pi**2))
+        delta2_k1_measured = float((k1**3 * float(np.mean(p_k1_samples))) / (2.0 * math.pi**2))
 
-        k_indices = np.fft.fftfreq(self.n, d=1.0 / self.n).astype(np.float64)
-        kx, ky, kz = np.meshgrid(k_indices, k_indices, k_indices, indexing="ij")
-        k_norm = np.sqrt(kx**2 + ky**2 + kz**2)
-        non_zero = k_norm > 0
-        kx_hat = kx[non_zero] / k_norm[non_zero]
-        ky_hat = ky[non_zero] / k_norm[non_zero]
-        kz_hat = kz[non_zero] / k_norm[non_zero]
+        k_c = np.fft.fftfreq(self.n, d=self.dx) * (2.0 * np.pi)
+        kx, ky, kz = np.meshgrid(k_c, k_c, k_c, indexing="ij")
+        k_mag = np.sqrt(kx**2 + ky**2 + kz**2)
+        x = k_mag * (8.0 / self.consts.h)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            w = np.where(x > 1e-8, 3.0 * (np.sin(x) - x * np.cos(x)) / x**3, 1.0)
+        var8 = float(np.sum(p_num * w**2) / self.l_box**3)
+        sigma8_realised = math.sqrt(var8)
 
-        k4 = kx_hat**4 + ky_hat**4 + kz_hat**4 - 0.6
-        k4_projection = float(
-            np.abs(np.mean(p_num[non_zero] * k4) / np.mean(p_num[non_zero]))
-        )
-
+        k_norm = np.sqrt(sum(c**2 for c in np.meshgrid(*(3 * [np.fft.fftfreq(self.n, d=1.0 / self.n)]), indexing="ij")))
+        nz = k_norm > 0
+        k_hat = [c[nz] / k_norm[nz] for c in np.meshgrid(*(3 * [np.fft.fftfreq(self.n, d=1.0 / self.n)]), indexing="ij")]
+        k4 = k_hat[0] ** 4 + k_hat[1] ** 4 + k_hat[2] ** 4 - 0.6
+        k4_projection = float(np.abs(np.mean(p_num[nz] * k4) / np.mean(p_num[nz])))
         return {
             "delta2_k1_measured": delta2_k1_measured,
-            "delta2_k1_max_allowed": self.consts.delta2_k1_max,
-            "linear_variance_passed": bool(
-                delta2_k1_measured <= self.consts.delta2_k1_max * 1.05
-            ),
+            "sigma8_target": self.sigma8_target,
+            "sigma8_realised": sigma8_realised,
+            "sigma8_ratio": sigma8_realised / self.sigma8_target,
             "cubic_harmonic_k4_leakage": k4_projection,
             "isotropy_passed": bool(k4_projection < 1e-4),
         }
+
+
+ModularWeilICGenerator = SeededGaussianICGenerator   # legacy name (the Weil-phase generator was retired)
 
 
 def derive_holographic_box_metrology():
@@ -430,9 +479,9 @@ def _e_growth(a: float) -> float:
 def tier1_2lpt_initial_conditions(n_particles_1d: int = 64, z_init: float = 100.0) -> dict:
     """Tier-1 calibrated 2LPT initial conditions for the Tier-2 particle-mesh engine.
 
-    * Linear field: ModularWeilICGenerator (deterministic SO(3) Weil phases, Hermitian Gaussian
-      field with P(k) = HolographicMetrology.power_spectrum_lin, Delta^2(k_1) normalised on the
-      realised fundamental modes, k_1 = 2 pi / 222.5502 Mpc).
+    * Linear field: SeededGaussianICGenerator (keyed-hash Rayleigh amplitudes and uniform Hermitian
+      phases, a Gaussian random field with the Tier-1 shape P(k) = HolographicMetrology.power_spectrum_lin
+      anchored to sigma_8 = 0.8111 at z = 0; k_1 = 2 pi / 222.5502 Mpc).
     * Displacement: x = q + D_1(z_init) psi_1 + D_2(z_init) psi_2 with the SHBT-loaded 2LPT growth
       factors (precision_cosmology.solve_shbt_2lpt_growth_factors).
     * Momentum: the Martel-Shapiro supercomoving canonical momentum p~ = d x~ / d tau, with
@@ -442,7 +491,7 @@ def tier1_2lpt_initial_conditions(n_particles_1d: int = 64, z_init: float = 100.
     Returns box-fraction positions, supercomoving momenta and diagnostics (all float64).
     """
     n = n_particles_1d
-    gen = ModularWeilICGenerator(grid_size=n, z_init=z_init)
+    gen = SeededGaussianICGenerator(grid_size=n, z_init=z_init)
     res = gen.compute_2lpt_displacements()
     l_box = gen.l_box
     growth = solve_shbt_2lpt_growth_factors(z_init)
@@ -2730,7 +2779,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.grid is not None or args.zinit is not None:
         grid_dim = args.grid if args.grid is not None else 32
         z_init = args.zinit if args.zinit is not None else 30.0
-        gen = ModularWeilICGenerator(grid_size=grid_dim, z_init=z_init)
+        gen = SeededGaussianICGenerator(grid_size=grid_dim, z_init=z_init)
         res = gen.compute_2lpt_displacements()
         audit = gen.audit_isotropy_and_variance(res)
 
@@ -2739,8 +2788,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Initial Redshift:  z = {z_init}")
         print(f"Growth Factors:    D1 = {res['d1']:.6f}, D2 = {res['d2']:.6e}")
         print(
-            f"Fundamental Delta^2(k1): {audit['delta2_k1_measured']:.6f} "
-            f"(Limit <= {audit['delta2_k1_max_allowed']:.6f}) -> Pass: {audit['linear_variance_passed']}"
+            f"sigma_8 (z=0 linear): realised {audit['sigma8_realised']:.4f} vs Tier-1 "
+            f"{audit['sigma8_target']:.4f} (ratio {audit['sigma8_ratio']:.3f}); "
+            f"Delta^2(k1) = {audit['delta2_k1_measured']:.5f}"
         )
         print(
             f"Cubic K4 Harmonic Leakage: {audit['cubic_harmonic_k4_leakage']:.8e} "

@@ -1479,6 +1479,7 @@ impl ShbtWebGpuEngine {
     /// Regenerate the boundary register field: rho_B tracks the loaded
     /// screen fraction and receives Gaussian congestion bumps at the
     /// emergent seed centroids; rho_E is the complementary entropy field.
+    #[allow(dead_code)]
     fn upload_boundary_tex(&mut self) {
         let mut pixels = vec![0u8; (BOUNDARY_RES * BOUNDARY_RES * 4) as usize];
         let f_load = telemetry::loading_fraction(self.redshift) as f32;
@@ -3577,9 +3578,9 @@ impl ShbtWebGpuEngine {
         // latest completed GPU readback).
         let active_seeds = self.update_seed_table(&vp);
         self.update_observer_table(&vp);
-        if self.frame_index % 4 == 0 {
-            self.upload_boundary_tex();
-        }
+        // The inset is now a live Channel-B (convergence / shear / critical-curve) miniature drawn by
+        // the post pass; the former synthetic CPU "boundary register" (a per-frame 256x256 sum of
+        // exp() bumps at every emergent seed) is no longer uploaded.
 
         let mut vp_flat = [0.0f32; 16];
         let mut inv_flat = [0.0f32; 16];
@@ -3932,11 +3933,15 @@ impl ShbtWebGpuEngine {
             rpass.set_pipeline(&self.render_pipeline_dark);
             rpass.draw(0..4, 0..self.num_particles);
 
-            // Entropy streamline sprites (Enhancement 3).
-            rpass.set_pipeline(&self.tracer_render_pipeline);
-            rpass.set_bind_group(0, &trbg, &[]);
-            rpass.set_bind_group(1, &tcbg, &[]);
-            rpass.draw(0..6, 0..TRACER_COUNT);
+            // Entropy streamline sprites (Enhancement 3). 10^4 teal/amber point sprites advected through
+            // the void, i.e. a synthetic overlay: gated behind show_observers like the cones/spheres so the
+            // canonical render shows only the particle field (no cyan flecks in the voids).
+            if self.show_observers {
+                rpass.set_pipeline(&self.tracer_render_pipeline);
+                rpass.set_bind_group(0, &trbg, &[]);
+                rpass.set_bind_group(1, &tcbg, &[]);
+                rpass.draw(0..6, 0..TRACER_COUNT);
+            }
 
             // Past light cone wireframes (Enhancement 7) and Entropy budget spheres (Enhancement 8).
             // Gated behind show_observers to eliminate unphysical concentric green shells.

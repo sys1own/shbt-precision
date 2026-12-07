@@ -519,6 +519,26 @@ fn cs_advance_kick2(@builtin(global_invocation_id) global_id: vec3<u32>) {
     particles[idx].pad.x =
         f32(atomicLoad(&rho_tot_atomic[grid_idx_cell(home, u32(cosmo.grid_size))]))
         / max(cosmo.mean_cell_fixed, 1.0);
+
+    // Render-only smooth density: CIC interpolation of the same mesh at the particle position
+    // (the NGP value above is piecewise constant on the 32^3 mesh and prints the cell boundaries in
+    // the projected web). pad.y is read only by the render pass; the physics keeps using pad.x.
+    let gpos = uvw * cosmo.grid_size;
+    let gbase = vec3<i32>(floor(gpos));
+    let gfrac = gpos - floor(gpos);
+    var rho_cic = 0.0;
+    for (var dz = 0; dz < 2; dz = dz + 1) {
+        let wz = select(1.0 - gfrac.z, gfrac.z, dz == 1);
+        for (var dy = 0; dy < 2; dy = dy + 1) {
+            let wy = select(1.0 - gfrac.y, gfrac.y, dy == 1);
+            for (var dx = 0; dx < 2; dx = dx + 1) {
+                let wx = select(1.0 - gfrac.x, gfrac.x, dx == 1);
+                let c = grid_idx_cell(gbase + vec3<i32>(dx, dy, dz), u32(cosmo.grid_size));
+                rho_cic = rho_cic + wx * wy * wz * f32(atomicLoad(&rho_tot_atomic[c]));
+            }
+        }
+    }
+    particles[idx].pad.y = rho_cic / max(cosmo.mean_cell_fixed, 1.0);
 }
 
 // ----------------------------------------------------------------------------

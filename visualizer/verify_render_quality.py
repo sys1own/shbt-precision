@@ -9,6 +9,20 @@ strict quantitative rendering standards:
 3. No Color Explosions / Over-exposure: <= 2% pixels clipped to [255, 255, 255] (ACES anti-blowout check)
 4. No NaN / Infinity Glitches: zero single-pixel specular sparks (I > 100 * local mean) or NaN clusters
 5. Anisotropic Splat Regularity: smooth, continuous elliptical gradients without geometric fragmentation or inverted splats
+6. Cosmic-web structure gates (audit_web_still), calibrated against the regressed 6cb0313 stills (which must be
+   REJECTED, see --reject-selftest) and the restored ff21c12 stills:
+   a. lattice / speckle spectral ceiling: fraction of log-luminance power at k >= 100 cycles/ROI <= 2 % and the
+      the 12 strongest narrow high-k peaks (lattice wavevectors / moire) may not hold both > 5e-4 of the total power
+      and > 25 % of the k >= 48 power;
+   b. mid-scale structure floor: power fraction in 30 <= k < 100 >= 2 % (no featureless blur);
+   c. Planckian colour & contrast occupancy: 5th-percentile B/R <= 0.35 (gold filaments present) AND
+      >= 3 % of the lit pixels with B/R >= 0.80 (white-cyan / blue knots present: hot, T_eff > ~7000 K, occupancy),
+      dynamic range p99/median(lit) >= 2.5, dark-void fraction in [0.25, 0.80], lit fraction <= 0.65,
+      fully-white fraction <= 1 %;
+   d. Channel-B inset (bottom-right): edge density >= 0.30, Laplacian variance >= 0.005, largest saturated-cyan
+      blob <= 100 px (rejects the blocky boundary-register overlay);
+   e. HUD layout: bottom-left control box present (mean luminance >= 0.08) and the gap between the telemetry
+      panel and the control box is empty (<= 0.06): the controls are docked below the telemetry panel.
 """
 from __future__ import annotations
 
@@ -117,6 +131,132 @@ def audit_image_quality(image_path: Path) -> Tuple[bool, Dict[str, any]]:
     return all_passed, metrics
 
 
+# ----------------------------------------------------------------------------------------------------------
+# Cosmic-web structure gates (1920x1080 stills). ROI = web viewport between the left HUD column and the
+# right-hand telemetry; the Channel-B inset sits in the bottom-right corner.
+# ----------------------------------------------------------------------------------------------------------
+WEB_ROI = (slice(70, 790), slice(350, 1690))
+INSET_ROI = (slice(800, 1060), slice(1420, 1880))
+HUD_GAP_ROI = (slice(545, 685), slice(10, 336))
+HUD_CTL_ROI = (slice(700, 1070), slice(10, 336))
+WEB_STRICT = {"07_", "08_", "09_"}
+
+
+def _lum(rgb: np.ndarray) -> np.ndarray:
+    return rgb @ np.array([0.2126, 0.7152, 0.0722])
+
+
+def web_spectral_gates(rgb: np.ndarray) -> Dict[str, float]:
+    from scipy import ndimage as ndi
+    y = np.log1p(8.0 * _lum(rgb)[WEB_ROI])
+    y = y - y.mean()
+    h, w = y.shape
+    win = np.outer(np.hanning(h), np.hanning(w))
+    power = np.abs(np.fft.fftshift(np.fft.fft2(y * win))) ** 2
+    fy = np.fft.fftshift(np.fft.fftfreq(h)) * h
+    fx = np.fft.fftshift(np.fft.fftfreq(w)) * w
+    kx, ky = np.meshgrid(fx, fy)
+    k = np.hypot(kx, ky)
+    total = float(power.sum()) + 1e-30
+    hf = float(power[k >= 100].sum()) / total
+    mf = float(power[(k >= 30) & (k < 100)].sum()) / total
+    band = np.where((k >= 48) & (k <= k.max() / 1.4), power, 0.0)
+    band[:, : w // 2] = 0.0          # Hermitian half
+    local_max = ndi.maximum_filter(band, size=5)
+    peaks = np.sort(np.where((band == local_max) & (band > 0), band, 0.0).ravel())[-12:]
+    return {"hf_frac": hf, "mf_frac": mf, "line_power": float(peaks.sum()) / total,
+            "line_conc": float(peaks.sum()) / (float(band.sum()) + 1e-30)}
+
+
+def web_colour_gates(rgb: np.ndarray) -> Dict[str, float]:
+    roi = rgb[WEB_ROI]
+    y = _lum(roi)
+    lit = y > 0.06
+    br = (roi[..., 2] / (roi[..., 0] + 1e-3))[lit] if lit.any() else np.array([1.0])
+    p5, p95 = np.percentile(br, [5, 95])
+    cool_occ = float((br >= 0.80).mean()) if lit.any() else 0.0   # fraction of lit pixels with T_eff >~ 7000 K
+    dyn = float(np.percentile(y, 99) / max(np.median(y[lit]) if lit.any() else 1.0, 1e-3))
+    return {
+        "br_p5": float(p5), "br_p95": float(p95), "cool_occ": cool_occ, "dyn_range": dyn,
+        "void_frac": float((y < 0.03).mean()), "lit_frac": float(lit.mean()),
+        "white_frac": float((roi > 0.99).all(-1).mean()),
+    }
+
+
+def inset_gates(rgb: np.ndarray) -> Dict[str, float]:
+    from scipy import ndimage as ndi
+    c = rgb[INSET_ROI]
+    y = _lum(c)
+    g = np.hypot(ndi.sobel(y, 0), ndi.sobel(y, 1))
+    cyan = (c[..., 1] > c[..., 0] + 0.25) & (c[..., 2] > c[..., 0] + 0.25) & (y > 0.2)
+    lab, n = ndi.label(cyan)
+    blob = float(max(ndi.sum(cyan, lab, range(1, n + 1)))) if n else 0.0
+    return {"inset_edge": float((g > 0.25).mean()), "inset_lapvar": float(ndi.laplace(y).var()),
+            "inset_cyan_blob": blob}
+
+
+def hud_gates(rgb: np.ndarray) -> Dict[str, float]:
+    return {"hud_ctl": float(_lum(rgb[HUD_CTL_ROI]).mean()), "hud_gap": float(_lum(rgb[HUD_GAP_ROI]).mean())}
+
+
+def audit_web_still(image_path: Path, strict: bool = True) -> Tuple[bool, Dict[str, float], List[str]]:
+    """Structure/colour/inset/HUD gates for a 1920x1080 milestone still. Returns (ok, metrics, failures)."""
+    with Image.open(image_path) as im:
+        rgb = np.asarray(im.convert("RGB"), dtype=np.float64) / 255.0
+    m: Dict[str, float] = {}
+    m.update(web_spectral_gates(rgb))
+    m.update(web_colour_gates(rgb))
+    m.update(inset_gates(rgb))
+    m.update(hud_gates(rgb))
+    fails: List[str] = []
+
+    def need(cond: bool, msg: str) -> None:
+        if not cond:
+            fails.append(msg)
+
+    need(m["hf_frac"] <= 0.02, f"speckle/lattice HF power {m['hf_frac']:.4f} > 0.02")
+    # a lattice moire concentrates the high-k power into a few narrow wavevector lines (strong AND concentrated)
+    need(not (m["line_power"] > 5e-4 and m["line_conc"] > 0.25),
+         f"lattice-wavevector lines: {m['line_power']:.2e} of total power, {m['line_conc']:.2f} of high-k power")
+    need(m["white_frac"] <= 0.01, f"white blow-out {m['white_frac']*100:.2f}% > 1%")
+    need(m["inset_edge"] >= 0.30, f"inset edge density {m['inset_edge']:.3f} < 0.30 (coarse/blocky inset)")
+    need(m["inset_lapvar"] >= 0.005, f"inset Laplacian variance {m['inset_lapvar']:.4f} < 0.005")
+    need(m["inset_cyan_blob"] <= 100, f"inset cyan block {m['inset_cyan_blob']:.0f}px > 100px")
+    need(m["hud_ctl"] >= 0.08, f"bottom-left control box missing (lum {m['hud_ctl']:.3f})")
+    need(m["hud_gap"] <= 0.06, f"HUD overlap/gap violation (lum {m['hud_gap']:.3f} > 0.06)")
+    if strict:
+        need(m["mf_frac"] >= 0.02, f"mid-scale structure {m['mf_frac']:.4f} < 0.02 (featureless)")
+        need(m["br_p5"] <= 0.35, f"no gold/amber filaments (B/R p5 {m['br_p5']:.2f})")
+        need(m["cool_occ"] >= 0.03, f"no white-cyan/blue knots (only {m['cool_occ']*100:.1f}% of lit pixels have B/R >= 0.8)")
+        need(m["dyn_range"] >= 2.5, f"flat contrast (p99/median {m['dyn_range']:.2f} < 2.5)")
+        need(0.25 <= m["void_frac"] <= 0.80, f"void fraction {m['void_frac']:.3f} outside [0.25, 0.80]")
+        need(m["lit_frac"] <= 0.65, f"lit fraction {m['lit_frac']:.3f} > 0.65 (muddy fill)")
+    return not fails, m, fails
+
+
+def reject_selftest() -> bool:
+    """The gates must REJECT the regressed 6cb0313 stills (fetched from git history)."""
+    ok = True
+    tmp = REPO_ROOT / "visualizer" / "recordings" / "tmp_selftest"
+    tmp.mkdir(parents=True, exist_ok=True)
+    try:
+        for name in ("06_cosmic_noon_peak_clustering.png", "08_present_epoch_universe.png", "09_cosmic_web_14gyr.png"):
+            r = subprocess.run(["git", "show", f"6cb0313:visualizer/milestones/{name}"], cwd=REPO_ROOT,
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if r.returncode != 0:
+                print(f"[SKIP] cannot read 6cb0313:{name}")
+                continue
+            f = tmp / name
+            f.write_bytes(r.stdout)
+            passed, _, fails = audit_web_still(f, strict=True)
+            tag = "PASS" if not passed else "FAIL"
+            print(f"[{tag}] reject-selftest {name}: rejected={not passed} ({len(fails)} gate failures)")
+            ok &= not passed
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return ok
+
+
 def audit_render_quality() -> bool:
     print("=" * 78)
     print(" SHBT WebGPU Visualizer — Automated Render Quality & Glitch Inspection")
@@ -171,6 +311,15 @@ def audit_render_quality() -> bool:
             )
             if not passed:
                 all_ok = False
+            if check_dir == MILESTONES_DIR and fname[:3] in {"04_", "05_", "06_", "07_", "08_", "09_", "10_"}:
+                w_ok, wm, wf = audit_web_still(fpath, strict=fname[:3] in WEB_STRICT)
+                print(f"   {'PASS' if w_ok else 'FAIL'} web-gates {fname}: hf={wm['hf_frac']:.4f} mf={wm['mf_frac']:.3f} "
+                      f"line={wm['line_power']:.1e} B/R p5={wm['br_p5']:.2f} cool={wm['cool_occ']*100:.1f}% dyn={wm['dyn_range']:.1f} "
+                      f"void={wm['void_frac']:.2f} inset_edge={wm['inset_edge']:.2f} hud={wm['hud_ctl']:.2f}/{wm['hud_gap']:.3f}")
+                for msg in wf:
+                    print(f"      - {msg}")
+                if not w_ok:
+                    all_ok = False
 
     # 3. Sample Frames from Video
     print("\n[*] Sampling and Auditing Video Frames across Cosmological Epochs...")
@@ -220,5 +369,17 @@ def audit_render_quality() -> bool:
 
 
 if __name__ == "__main__":
+    if "--reject-selftest" in sys.argv:
+        sys.exit(0 if reject_selftest() else 1)
+    if "--still" in sys.argv:
+        path = Path(sys.argv[sys.argv.index("--still") + 1])
+        good, met, why = audit_web_still(path, strict=True)
+        base_ok, base = audit_image_quality(path)
+        print(f"[{'PASS' if good and base_ok else 'FAIL'}] {path.name}")
+        for key, val in {**base, **met}.items():
+            print(f"    {key}: {val}")
+        for msg in why:
+            print(f"    GATE FAIL: {msg}")
+        sys.exit(0 if (good and base_ok) else 1)
     ok = audit_render_quality()
     sys.exit(0 if ok else 1)

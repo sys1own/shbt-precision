@@ -160,6 +160,15 @@ MILESTONE_DWELL_PRESENTED = int(os.getenv("SHBT_MILESTONE_DWELL", "30"))
 LEGACY_STEPPING = os.getenv("SHBT_LEGACY_STEPPING", "0") == "1"
 MILESTONE_SETTLE = max(1, int(os.getenv("SHBT_MILESTONE_SETTLE", "4")))
 LEGACY_INIT_SCRIPT = "window.__SHBT_LEGACY_STEPPING__ = true;"
+# Offline captures must not depend on wall-clock CSS transitions (HUD bar widths animate over ~120 ms), otherwise two
+# identical simulations screenshot a few bars at different interpolation phases.
+NO_TRANSITIONS_INIT_SCRIPT = """
+document.addEventListener('DOMContentLoaded', () => {
+  const st = document.createElement('style');
+  st.textContent = '*,*::before,*::after{transition:none!important;animation:none!important}';
+  document.head.appendChild(st);
+});
+"""
 
 BOX_SIZE = 222.5502
 
@@ -182,6 +191,18 @@ ONLY_MILESTONE: int | None = int(_only) if _only is not None else None
 _thr = _cli_value("--through-milestone")
 THROUGH_MILESTONE: int | None = int(_thr) if _thr is not None else None
 _out = _cli_value("--out")
+# Fast single-still mode: `--single-still 14gyr [--out DIR] [--determinism]` steps physically from z_init to
+# t = 14.0 Gyr (z = Z_14GYR, 09_cosmic_web_14gyr.png), captures ONLY that still (no video, no other milestones),
+# runs the quantitative render gates on it and, with --determinism, repeats the capture in a second process and
+# requires bit-identical particle state and identical HUD telemetry.
+_single = _cli_value("--single-still")
+SINGLE_STILL_MILESTONES = {"14gyr": 8, "09": 8, "9": 8}
+if _single is not None:
+    if _single not in SINGLE_STILL_MILESTONES:
+        sys.exit(f"--single-still: unknown still {_single!r}; supported: {sorted(SINGLE_STILL_MILESTONES)}")
+    ONLY_MILESTONE = SINGLE_STILL_MILESTONES[_single]
+    if _out is None:
+        _out = str(Path(tempfile.gettempdir()) / "shbt_single_still")
 STILL_TEST_DIR: Path | None = Path(_out).resolve() if _out else None
 
 # Video frame spool: every committed video frame is written to SPOOL_DIR/NNNNN.png (atomically) and the
@@ -516,6 +537,31 @@ AUDIT_INIT_SCRIPT = """
     const b = orig.call(this, desc);
     if (desc && desc.label) { window.__auditBufs[desc.label] = b; window.__auditDev = this; }
     return b;
+  };
+  const origTex = GPUDevice.prototype.createTexture;
+  window.__auditTexs = {};
+  GPUDevice.prototype.createTexture = function (desc) {
+    const t = origTex.call(this, desc);
+    if (desc && desc.label) { window.__auditTexs[desc.label] = t; window.__auditDev = this; }
+    return t;
+  };
+  // Read back an Rgba16Float render target (e.g. "visible_tex" = Channel A, "distortion_tex" = Channel B)
+  // as base64 of raw float16 bytes plus its size.
+  window.__auditReadTexture = async (label) => {
+    const dev = window.__auditDev, tex = window.__auditTexs[label];
+    const w = tex.width, h = tex.height, bpr = Math.ceil(w * 8 / 256) * 256;
+    const stage = dev.createBuffer({ size: bpr * h, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const enc = dev.createCommandEncoder();
+    enc.copyTextureToBuffer({ texture: tex }, { buffer: stage, bytesPerRow: bpr, rowsPerImage: h }, [w, h, 1]);
+    dev.queue.submit([enc.finish()]);
+    await stage.mapAsync(GPUMapMode.READ);
+    const raw = new Uint8Array(stage.getMappedRange().slice(0));
+    stage.destroy();
+    const out = new Uint8Array(w * h * 8);
+    for (let y = 0; y < h; y++) out.set(raw.subarray(y * bpr, y * bpr + w * 8), y * w * 8);
+    let bin = "";
+    for (let i = 0; i < out.length; i += 32768) bin += String.fromCharCode.apply(null, out.subarray(i, i + 32768));
+    return { w, h, b64: btoa(bin) };
   };
   window.__auditReadParticles = async () => {
     const dev = window.__auditDev, src = window.__auditBufs["ParticleBuffer_Ping"];
@@ -953,6 +999,7 @@ async def capture_milestone_stills_session(p) -> List[Dict]:
         await page.add_init_script(AUDIT_INIT_SCRIPT)
     if LEGACY_STEPPING:
         await page.add_init_script(LEGACY_INIT_SCRIPT)
+    await page.add_init_script(NO_TRANSITIONS_INIT_SCRIPT)
 
     page.on("console", _collect_console)
     page.on("pageerror", _collect_pageerror)
@@ -1092,6 +1139,7 @@ async def record_video_session(p) -> Path | None:
     page = browser.pages[0] if browser.pages else await browser.new_page()
     if LEGACY_STEPPING:
         await page.add_init_script(LEGACY_INIT_SCRIPT)
+    await page.add_init_script(NO_TRANSITIONS_INIT_SCRIPT)
     if AUDIT_PARTICLES_DIR:
         await page.add_init_script(AUDIT_INIT_SCRIPT)
 
@@ -1651,7 +1699,75 @@ def verify(milestones_only: bool = False) -> bool:
     return ok
 
 
+def _run_single_still_determinism() -> int:
+    """Two independent single-still captures (separate processes, separate browser profiles); gates on both,
+    then bit-level comparison of particle state, HUD telemetry and the rendered still."""
+    import json
+    import subprocess
+
+    from PIL import Image
+
+    base = STILL_TEST_DIR
+    base.mkdir(parents=True, exist_ok=True)
+    procs = []
+    for run in ("run1", "run2"):
+        out = base / run
+        shutil.rmtree(out, ignore_errors=True)
+        out.mkdir(parents=True)
+        env = dict(os.environ, SHBT_AUDIT_PARTICLES_DIR=str(out / "particles"))
+        cmd = [sys.executable, str(Path(__file__).resolve()), "--only-milestone", str(ONLY_MILESTONE), "--out", str(out)]
+        procs.append((run, subprocess.Popen(cmd, env=env, stdout=open(out / "log.txt", "w"), stderr=subprocess.STDOUT)))
+    rcs = {run: p.wait() for run, p in procs}
+    print(f"[SINGLE-STILL] capture exit codes: {rcs}")
+    ok = all(rc == 0 for rc in rcs.values())
+    still = "09_cosmic_web_14gyr.png"
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import verify_render_quality as vrq
+
+    for run in ("run1", "run2"):
+        f = base / run / still
+        if not f.exists():
+            print(f"[FAIL] {run}: missing {still}")
+            ok = False
+            continue
+        good, met, why = vrq.audit_web_still(f, strict=True)
+        base_ok, _ = vrq.audit_image_quality(f)
+        print(f"[{'PASS' if good and base_ok else 'FAIL'}] {run} gates: " + ", ".join(f"{k}={v:.4g}" for k, v in met.items()))
+        for msg in why:
+            print(f"    GATE FAIL: {msg}")
+        ok &= good and base_ok
+    # determinism
+    pa = sorted((base / "run1" / "particles").glob("*.npy"))
+    pb = sorted((base / "run2" / "particles").glob("*.npy"))
+    if not pa or [x.name for x in pa] != [x.name for x in pb]:
+        print("[FAIL] determinism: particle dumps missing or mismatched")
+        ok = False
+    else:
+        for xa, xb in zip(pa, pb):
+            a, b = np.load(xa), np.load(xb)
+            diverged = float(np.mean(np.any(a != b, axis=1))) * 100.0
+            print(f"[{'PASS' if diverged == 0.0 else 'FAIL'}] determinism {xa.name}: {diverged:.4f}% particles differ ({a.shape[0]} particles)")
+            ok &= diverged == 0.0
+    ta = json.loads((base / "run1" / "telemetry.json").read_text())
+    tb = json.loads((base / "run2" / "telemetry.json").read_text())
+
+    def _hud(t):
+        return [({k: v for k, v in r.items() if k != "asserts"}, [(a["name"], a["pass"]) for a in r["asserts"]]) for r in t]
+
+    same_hud = _hud(ta) == _hud(tb)
+    print(f"[{'PASS' if same_hud else 'FAIL'}] determinism: HUD telemetry identical across runs")
+    ok &= same_hud
+    ia = np.asarray(Image.open(base / "run1" / still).convert("RGB"), dtype=np.int16)
+    ib = np.asarray(Image.open(base / "run2" / still).convert("RGB"), dtype=np.int16)
+    pix = float(np.mean(np.any(ia != ib, axis=-1))) * 100.0
+    print(f"[INFO] still pixel difference between runs: {pix:.4f}% (max abs {int(np.abs(ia - ib).max())})")
+    print(f"[SINGLE-STILL] {'ALL GATES PASSED' if ok else 'GATE FAILURE'}")
+    return 0 if ok else 1
+
+
 def main() -> None:
+    if _single is not None and "--determinism" in sys.argv:
+        sys.exit(_run_single_still_determinism())
     test_mode = ONLY_MILESTONE is not None or THROUGH_MILESTONE is not None
     milestones_only = "--milestones-only" in sys.argv or test_mode
     video_only = "--video-only" in sys.argv

@@ -8,7 +8,7 @@ import record_simulation_events as rec
 
 ABL = []
 
-async def main(zs, out, size, static=False, ablate=None):
+async def main(zs, out, size, static=False, ablate=None, gbuf=False, full=False):
     from playwright.async_api import async_playwright
     srv = rec.start_server()
     async with async_playwright() as p:
@@ -22,7 +22,7 @@ async def main(zs, out, size, static=False, ablate=None):
         for fn in ("window.__SHBT_ENGINE__ !== undefined", "window.__particlesLoaded === true", "window.__ENGINE_INITIALIZED__ === true"):
             await page.wait_for_function(f"() => {fn}", timeout=180_000)
         await page.evaluate("() => window.__SHBT_ENGINE__.syncGpu()")
-        for js in ("setGlitchEnabled(false)", "setGlitchIntensity(0.0)", "setDarkGlow(0.0)", "setShowObservers(false)", "setViewportMode(0)", "setLensingScale(0.025)", "setPmOnly(true)"):
+        for js in ("setGlitchEnabled(false)", "setGlitchIntensity(0.0)", "setDarkGlow(0.0)", "setShowObservers(false)", "setViewportMode(0)", "setLensingScale(0.025)", f"setPmOnly({'false' if full else 'true'})"):
             await page.evaluate(f"() => window.__SHBT_ENGINE__.{js}")
         await page.evaluate("(zs) => window.__SHBT_ENGINE__.setPhysicalNodes(zs)", zs)
         await page.evaluate("() => window.__physReset && window.__physReset()")
@@ -32,6 +32,13 @@ async def main(zs, out, size, static=False, ablate=None):
             await page.evaluate(f"([z]) => window.__SHBT_ENGINE__.{fn}(z, [0,0,280], [0,0,0], {arg})", [z])
             await page.screenshot(path=str(out / f"probe_z{z:+.3f}.png"))
             print("shot", z, flush=True)
+            if gbuf:
+                import base64, numpy as np
+                for label in ("visible_tex", "distortion_tex"):
+                    r = await page.evaluate("(l) => window.__auditReadTexture(l)", label)
+                    arr = np.frombuffer(base64.b64decode(r["b64"]), dtype=np.float16).reshape(r["h"], r["w"], 4).astype(np.float32)
+                    np.save(out / f"{label}_z{z:+.3f}.npy", arr)
+                print("gbuf", z, arr.shape, flush=True)
             b64 = await page.evaluate("""async () => {
               const dev = window.__auditDev, src = window.__auditBufs["ParticleBuffer_Ping"];
               const n = 262144, stride = 64;
@@ -55,6 +62,6 @@ async def main(zs, out, size, static=False, ablate=None):
         await b.close()
     if srv: srv.shutdown()
 
-ap = argparse.ArgumentParser(); ap.add_argument("--z", type=float, nargs="+", default=[16.0, 3.0, 1.0]); ap.add_argument("--out", required=True); ap.add_argument("--ablate", action="store_true"); ap.add_argument("--static", action="store_true", help="render the IC lattice at z without evolving")
+ap = argparse.ArgumentParser(); ap.add_argument("--z", type=float, nargs="+", default=[16.0, 3.0, 1.0]); ap.add_argument("--out", required=True); ap.add_argument("--ablate", action="store_true"); ap.add_argument("--gbuf", action="store_true"); ap.add_argument("--full", action="store_true"); ap.add_argument("--static", action="store_true", help="render the IC lattice at z without evolving")
 a = ap.parse_args(); Path(a.out).mkdir(parents=True, exist_ok=True)
-asyncio.run(main(a.z, Path(a.out), (1920, 1080), a.static, ABL if a.ablate else None))
+asyncio.run(main(a.z, Path(a.out), (1920, 1080), a.static, ABL if a.ablate else None, a.gbuf, a.full))

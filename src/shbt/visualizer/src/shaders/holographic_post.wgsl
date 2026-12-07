@@ -118,36 +118,59 @@ fn aa_lattice_line(u: f32) -> f32 {
     return 1.0 - smoothstep(0.03 - w, 0.03 + w, d);
 }
 
-// Enhancement 1: toroidal HUD inset unwrap of the 2D boundary register.
-fn unwrap_torus_inset(screen_uv: vec2<f32>, inset_pos: vec2<f32>, inset_size: vec2<f32>) -> vec2<f32> {
-    let local_uv = (screen_uv - inset_pos) / inset_size;
-    let theta_1 = fract(local_uv.x) * 6.28318530718;
-    let theta_2 = fract(local_uv.y) * 6.28318530718;
-    return vec2<f32>(theta_1 / 6.28318530718, theta_2 / 6.28318530718);
+// Enhancement 1: bottom-right lensing-optics inset. It is a live 1:1 miniature of the Channel-B
+// G-buffer (the passive metric distortion written by the dual-channel pass), NOT a synthetic field:
+//   * pink/violet ramp : convergence kappa (ghost-mass-weighted projected mass)
+//   * cyan             : tidal shear magnitude |gamma|
+//   * bright curves    : critical curves det A = (1 - kappa)^2 - |gamma|^2 = 0
+//   * dark wells       : det A < 0 (inside the caustic, parity-flipped images)
+// The map is box-filtered 4x4 over the source footprint of each inset pixel (the inset is a ~4x
+// minification of the frame), so it stays crisp and alias-free; kappa/gamma are normalised by
+// LENS_INSET_REF (the p99 projected convergence of the canonical particle set) and tone-compressed.
+const LENS_INSET_REF: f32 = 0.7;
+
+fn lens_inset_sample(uv: vec2<f32>, footprint: vec2<f32>) -> vec3<f32> {
+    var acc = vec3<f32>(0.0);
+    for (var j = 0; j < 4; j = j + 1) {
+        for (var i = 0; i < 4; i = i + 1) {
+            let o = (vec2<f32>(f32(i), f32(j)) - vec2<f32>(1.5)) * 0.25 * footprint;
+            let b = textureSampleLevel(channel_b_tex, tex_sampler, clamp(uv + o, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0);
+            acc = acc + vec3<f32>(b.z, length(b.xy), 0.0);
+        }
+    }
+    return acc / 16.0;
 }
 
 fn render_boundary_overlay(screen_uv: vec2<f32>, in_color: vec4<f32>) -> vec4<f32> {
     let inset_pos = vec2<f32>(0.74, 0.74);
     let inset_size = vec2<f32>(0.24, 0.24);
+    let local_uv = (screen_uv - inset_pos) / inset_size;
 
-    // Evaluated unconditionally: fwidth() inside aa_lattice_line requires
-    // uniform control flow, so the inset interior is selected at the end
-    // rather than computed inside a divergent branch.
-    let torus_uv = unwrap_torus_inset(screen_uv, inset_pos, inset_size);
-    let cft_sample = textureSampleLevel(boundary_register_tex, tex_sampler, torus_uv, 0.0);
-    let rho_b = cft_sample.r;
-    let rho_e = cft_sample.g;
+    // Evaluated unconditionally: fwidth() inside aa_lattice_line requires uniform control flow,
+    // so the inset interior is selected at the end rather than computed inside a divergent branch.
+    let footprint = vec2<f32>(1.0) / (inset_size * params.screen_size) * 1.0;
+    let kg = lens_inset_sample(clamp(local_uv, vec2<f32>(0.0), vec2<f32>(1.0)), footprint);
+    let kappa_n = clamp(kg.x / LENS_INSET_REF, 0.0, 4.0);
+    let gamma_n = clamp(kg.y / LENS_INSET_REF, 0.0, 4.0);
+    let det_a = (1.0 - kappa_n) * (1.0 - kappa_n) - gamma_n * gamma_n;
 
-    let entanglement_cyan = vec3<f32>(0.02, 0.45, 0.88);
-    let saturation_magenta = vec3<f32>(0.98, 0.12, 0.45);
-    let cft_color = mix(entanglement_cyan * rho_e, saturation_magenta * rho_b, clamp(rho_b - 0.5, 0.0, 1.0));
+    let k_t = 1.0 - exp(-1.6 * kappa_n);                    // tone-compressed convergence
+    let g_t = 1.0 - exp(-2.5 * gamma_n);
+    let deep_violet = vec3<f32>(0.06, 0.02, 0.16);
+    let magenta = vec3<f32>(0.98, 0.16, 0.52);
+    var cft_color = mix(deep_violet, magenta, k_t) + vec3<f32>(0.02, 0.50, 0.90) * g_t * 0.55;
+    // Critical curves (thin, anti-aliased by the derivative width) and the dark caustic wells.
+    let w = max(fwidth(det_a) * 1.5, 0.02);
+    let crit = 1.0 - smoothstep(0.0, w, abs(det_a));
+    let well = smoothstep(0.0, -0.35, det_a);
+    cft_color = cft_color * (1.0 - 0.80 * well) + vec3<f32>(1.0, 0.86, 0.95) * crit * 0.9;
 
-    let grid_lines = aa_lattice_line(torus_uv.x * 16.0) + aa_lattice_line(torus_uv.y * 16.0);
-    let composed = cft_color + vec3<f32>(0.2) * grid_lines;
+    let grid_lines = aa_lattice_line(local_uv.x * 16.0) + aa_lattice_line(local_uv.y * 16.0 * (inset_size.x * params.screen_size.x) / max(inset_size.y * params.screen_size.y, 1.0));
+    let composed = cft_color + vec3<f32>(0.16) * grid_lines;
 
     let inside = screen_uv.x >= inset_pos.x && screen_uv.x <= (inset_pos.x + inset_size.x) &&
         screen_uv.y >= inset_pos.y && screen_uv.y <= (inset_pos.y + inset_size.y);
-    return select(in_color, mix(in_color, vec4<f32>(composed, 0.95), 0.85), inside);
+    return select(in_color, mix(in_color, vec4<f32>(composed, 0.95), 0.92), inside);
 }
 
 // Enhancement 10: lensing Jacobian det A = (1 - kappa)^2 - |gamma|^2 over
@@ -245,7 +268,11 @@ fn tone_map_luminance_aces(c_hdr: vec3<f32>) -> vec3<f32> {
     // Landauer desaturation knee at Y_desat = 12.0 (rolls hot cores into pale cyan-blue, not chalky white)
     let knee = clamp(1.0 - exp(-pow(y / 12.0, 1.6)), 0.0, 0.85);
     let corona_tint = vec3<f32>(0.85, 0.95, 1.0) * y_map;
-    return mix(c_chroma, corona_tint, knee);
+    let graded = mix(c_chroma, corona_tint, knee);
+    // Hue-preserving gamut compression: a unit-luminance blue needs B/Y ~ 14 and would hard-clip to white;
+    // scaling by the peak channel keeps the Planckian chromaticity (pale blue / cyan-white) of hot knots.
+    let peak = max(graded.r, max(graded.g, graded.b));
+    return graded / max(1.0, peak);
 }
 
 fn u_desat_threshold() -> f32 {
@@ -385,17 +412,38 @@ fn sample_bilateral_convergence(uv: vec2<f32>, texel: vec2<f32>, center_depth: f
     return accum_conv / max(total_weight, 0.00001);
 }
 
+// Lens-field smoothing scale (screen pixels). The Channel-B convergence and the projected mass
+// density are sums of ~10^1-10^2 overlapping splats per pixel and carry pixel-scale Poisson shot
+// noise. A 1-px finite difference turns that noise directly into a random UV jitter of the
+// radiance lookup (salt-and-pepper speckle over the whole web); weak-lensing deflections are
+// derivatives of a *smooth* potential, so every lens derivative below is a central difference
+// at +-LENS_SCALE_PX of a 5-tap smoothed field (noise reduced ~LENS_SCALE_PX^1 for the first and
+// ^2 for the second derivative).
+const LENS_SCALE_PX: f32 = 6.0;
+const LENS_MAX_PX: f32 = 2.5;
+
+fn smooth_kappa(uv: vec2<f32>, r: vec2<f32>) -> f32 {
+    let c = textureSampleLevel(channel_b_tex, tex_sampler, uv, 0.0).z;
+    let e = textureSampleLevel(channel_b_tex, tex_sampler, uv + vec2<f32>(r.x, 0.0), 0.0).z;
+    let w = textureSampleLevel(channel_b_tex, tex_sampler, uv - vec2<f32>(r.x, 0.0), 0.0).z;
+    let n = textureSampleLevel(channel_b_tex, tex_sampler, uv + vec2<f32>(0.0, r.y), 0.0).z;
+    let s = textureSampleLevel(channel_b_tex, tex_sampler, uv - vec2<f32>(0.0, r.y), 0.0).z;
+    return c * 0.40 + (e + w + n + s) * 0.15;
+}
+
 // Macro lensing field at a screen position: central-difference gradient
-// of the Channel-B convergence field corrected by the shear tensor.
+// of the (smoothed) Channel-B convergence field corrected by the shear tensor.
 fn macro_deflection(uv: vec2<f32>, texel: vec2<f32>) -> vec2<f32> {
     let b_c = textureSampleLevel(channel_b_tex, tex_sampler, uv, 0.0);
-    let b_right = textureSampleLevel(channel_b_tex, tex_sampler, uv + vec2<f32>(texel.x, 0.0), 0.0);
-    let b_left  = textureSampleLevel(channel_b_tex, tex_sampler, uv - vec2<f32>(texel.x, 0.0), 0.0);
-    let b_up    = textureSampleLevel(channel_b_tex, tex_sampler, uv + vec2<f32>(0.0, texel.y), 0.0);
-    let b_down  = textureSampleLevel(channel_b_tex, tex_sampler, uv - vec2<f32>(0.0, texel.y), 0.0);
+    let h = texel * LENS_SCALE_PX;
+    let r = h * 0.5;
+    let k_r = smooth_kappa(uv + vec2<f32>(h.x, 0.0), r);
+    let k_l = smooth_kappa(uv - vec2<f32>(h.x, 0.0), r);
+    let k_u = smooth_kappa(uv + vec2<f32>(0.0, h.y), r);
+    let k_d = smooth_kappa(uv - vec2<f32>(0.0, h.y), r);
 
-    let d_kappa_dx = (b_right.z - b_left.z) / (2.0 * texel.x);
-    let d_kappa_dy = (b_up.z - b_down.z) / (2.0 * texel.y);
+    let d_kappa_dx = (k_r - k_l) / (2.0 * h.x);
+    let d_kappa_dy = (k_u - k_d) / (2.0 * h.y);
     let grad_kappa = vec2<f32>(d_kappa_dx, d_kappa_dy);
 
     let gamma_1 = b_c.x;
@@ -437,12 +485,12 @@ fn sample_total_mass_density(uv: vec2<f32>) -> f32 {
     return (10.0 / 33.0) * sb + (23.0 / 33.0) * sd;
 }
 
-fn sample_smoothed_mass(uv: vec2<f32>, texel: vec2<f32>) -> f32 {
+fn sample_smoothed_mass(uv: vec2<f32>, tap: vec2<f32>) -> f32 {
     let c = sample_total_mass_density(uv);
-    let r = sample_total_mass_density(uv + vec2<f32>(texel.x, 0.0));
-    let l = sample_total_mass_density(uv - vec2<f32>(texel.x, 0.0));
-    let t = sample_total_mass_density(uv + vec2<f32>(0.0, texel.y));
-    let b = sample_total_mass_density(uv - vec2<f32>(0.0, texel.y));
+    let r = sample_total_mass_density(uv + vec2<f32>(tap.x, 0.0));
+    let l = sample_total_mass_density(uv - vec2<f32>(tap.x, 0.0));
+    let t = sample_total_mass_density(uv + vec2<f32>(0.0, tap.y));
+    let b = sample_total_mass_density(uv - vec2<f32>(0.0, tap.y));
     return c * 0.40 + (r + l + t + b) * 0.15;
 }
 
@@ -482,37 +530,44 @@ fn fs_post(in: VertexOutput) -> @location(0) vec4<f32> {
         ray_uv = ray_uv - d_alpha * slice_weight;
         alpha_total = alpha_total + d_alpha * slice_weight;
     }
-    // Bound the summed warp to 20% of the frame so overlapping defects
-    // produce ring structure rather than a global smear.
-    let alpha_len = length(alpha_total);
-    if (alpha_len > 0.2) {
-        alpha_total = alpha_total * (0.2 / alpha_len);
+    // Weak-lensing displacement bound. Deflection angles of the cosmic web are << 1 arcmin, i.e. a
+    // fraction of a pixel to a few pixels on this canvas; an unbounded warp folds the splat field
+    // into liquid swirls. The summed warp keeps its direction and its linear response for small
+    // deflections and saturates smoothly at LENS_MAX_PX pixels: a * tanh(|a| / max) * max / |a|.
+    let screen_px = vec2<f32>(params.screen_size.x, params.screen_size.y);
+    let alpha_px = alpha_total * screen_px;
+    let alpha_len = length(alpha_px);
+    if (alpha_len > 1.0e-6) {
+        alpha_total = (alpha_px * (LENS_MAX_PX * tanh(alpha_len / LENS_MAX_PX) / alpha_len)) / screen_px;
     }
 
-    // Evaluates composite projected surface mass density: 10/33 Baryons + 23/33 Dark Matter
-    let dx = vec2<f32>(texel.x, 0.0);
-    let dy = vec2<f32>(0.0, texel.y);
+    // Evaluates composite projected surface mass density: 10/33 Baryons + 23/33 Dark Matter.
+    // Derivatives are taken at +-LENS_SCALE_PX (see above) of the 5-tap smoothed field.
+    let ls = LENS_SCALE_PX;
+    let sm_r = texel * (0.5 * ls);
+    let dx = vec2<f32>(texel.x * ls, 0.0);
+    let dy = vec2<f32>(0.0, texel.y * ls);
 
-    let m_c = sample_smoothed_mass(warped_uv, texel);
-    let m_r = sample_smoothed_mass(warped_uv + dx, texel);
-    let m_l = sample_smoothed_mass(warped_uv - dx, texel);
-    let m_t = sample_smoothed_mass(warped_uv + dy, texel);
-    let m_b = sample_smoothed_mass(warped_uv - dy, texel);
-    let m_tr = sample_smoothed_mass(warped_uv + dx + dy, texel);
-    let m_tl = sample_smoothed_mass(warped_uv - dx + dy, texel);
-    let m_br = sample_smoothed_mass(warped_uv + dx - dy, texel);
-    let m_bl = sample_smoothed_mass(warped_uv - dx - dy, texel);
+    let m_c = sample_smoothed_mass(warped_uv, sm_r);
+    let m_r = sample_smoothed_mass(warped_uv + dx, sm_r);
+    let m_l = sample_smoothed_mass(warped_uv - dx, sm_r);
+    let m_t = sample_smoothed_mass(warped_uv + dy, sm_r);
+    let m_b = sample_smoothed_mass(warped_uv - dy, sm_r);
+    let m_tr = sample_smoothed_mass(warped_uv + dx + dy, sm_r);
+    let m_tl = sample_smoothed_mass(warped_uv - dx + dy, sm_r);
+    let m_br = sample_smoothed_mass(warped_uv + dx - dy, sm_r);
+    let m_bl = sample_smoothed_mass(warped_uv - dx - dy, sm_r);
 
-    // Deflection gradient alpha = grad(psi)
-    let dpsi_dx = (m_r - m_l) * 0.5;
-    let dpsi_dy = (m_t - m_b) * 0.5;
+    // Deflection gradient alpha = grad(psi) (per pixel)
+    let dpsi_dx = (m_r - m_l) * (0.5 / ls);
+    let dpsi_dy = (m_t - m_b) * (0.5 / ls);
     let k_lens = max(params.lensing_strength * 0.022, 0.001);
     let alpha_base = vec2<f32>(dpsi_dx, dpsi_dy) * k_lens + alpha_total * 0.5;
 
-    // Second derivatives of potential (tidal shear tensor)
-    let psi_xx = (m_r - 2.0 * m_c + m_l) * k_lens;
-    let psi_yy = (m_t - 2.0 * m_c + m_b) * k_lens;
-    let psi_xy = (m_tr - m_tl - m_br + m_bl) * 0.25 * k_lens;
+    // Second derivatives of potential (tidal shear tensor, per pixel^2)
+    let psi_xx = (m_r - 2.0 * m_c + m_l) * k_lens / (ls * ls);
+    let psi_yy = (m_t - 2.0 * m_c + m_b) * k_lens / (ls * ls);
+    let psi_xy = (m_tr - m_tl - m_br + m_bl) * 0.25 * k_lens / (ls * ls);
 
     // Jacobian determinant: det(J) = (1 - psi_xx)(1 - psi_yy) - psi_xy^2
     let det_j = (1.0 - psi_xx) * (1.0 - psi_yy) - (psi_xy * psi_xy);
@@ -651,7 +706,9 @@ fn fs_post(in: VertexOutput) -> @location(0) vec4<f32> {
     // cannot amplify unresolved sampling noise across the whole frame.
     let y_filtered = calculate_luminance(filtered_a);
     let peak_ratio = laplacian / (y_filtered + 0.04);
-    let peak_gate = smoothstep(3.0, 6.0, peak_ratio);
+    // Resolved structure only: isolated single-particle sparks in the voids (column density ~ 0) must not
+    // light up cyan, so the accent also requires the projected baryon column at this texel to be web-like.
+    let peak_gate = smoothstep(3.0, 6.0, peak_ratio) * smoothstep(0.30, 0.90, sigma_baryon);
     let caustic_halo_accent = vec3<f32>(0.25, 0.75, 1.00)
         * (laplacian * clamp(caustic_magnification, 1.0, 4.0) * 0.35 * peak_gate);
 
