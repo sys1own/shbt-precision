@@ -453,6 +453,7 @@ pub struct ShbtWebGpuEngine {
     /// compute-only frame (no render passes): used by `advance_physical`
     physics_only_frame: bool,
     render_pipeline: RenderPipeline,
+    render_pipeline_dark: RenderPipeline,
     post_pipeline: RenderPipeline,
     bloom_pipeline: RenderPipeline,
     bloom_bgl: BindGroupLayout,
@@ -946,8 +947,8 @@ impl ShbtWebGpuEngine {
         let g1 = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
             label: Some("dual_channel group1 layout"),
             entries: &[
-                Self::storage_entry(0, ShaderStages::FRAGMENT, true),
-                Self::uniform_entry(1, ShaderStages::FRAGMENT),
+                Self::storage_entry(0, ShaderStages::VERTEX_FRAGMENT, true),
+                Self::uniform_entry(1, ShaderStages::VERTEX_FRAGMENT),
                 Self::storage_entry(2, ShaderStages::VERTEX, true),
                 Self::storage_entry(3, ShaderStages::VERTEX, true),
             ],
@@ -2037,7 +2038,39 @@ impl ShbtWebGpuEngine {
                 entry_point: "fs_render_dual_channel",
                 targets: &Self::dual_target_desc(),
             }),
-            primitive: PrimitiveState::default(),
+            // 4-vertex triangle strip per billboard (1.5x fewer vertex invocations than 2 triangles).
+            primitive: PrimitiveState { topology: PrimitiveTopology::TriangleStrip, ..Default::default() },
+            depth_stencil: None,
+            multisample: MultisampleState::default(),
+            multiview: None,
+        });
+
+        let render_pipeline_dark = device.create_render_pipeline(&RenderPipelineDescriptor {
+            label: Some("dual channel render pipeline (dark branch, Channel B only)"),
+            layout: Some(&render_pipeline_layout),
+            vertex: VertexState {
+                module: &render_shader,
+                entry_point: "vs_particle_billboard_dark",
+                buffers: &[],
+            },
+            fragment: Some(FragmentState {
+                module: &render_shader,
+                entry_point: "fs_render_dual_channel",
+                targets: &[
+                    Some(ColorTargetState {
+                        format: TARGET_FORMAT,
+                        blend: None,
+                        write_mask: ColorWrites::empty(),
+                    }),
+                    Some(ColorTargetState {
+                        format: TARGET_FORMAT,
+                        blend: Self::additive_blend(),
+                        write_mask: ColorWrites::ALL,
+                    }),
+                ],
+            }),
+            // 4-vertex triangle strip per billboard (1.5x fewer vertex invocations than 2 triangles).
+            primitive: PrimitiveState { topology: PrimitiveTopology::TriangleStrip, ..Default::default() },
             depth_stencil: None,
             multisample: MultisampleState::default(),
             multiview: None,
@@ -2130,6 +2163,7 @@ impl ShbtWebGpuEngine {
             pm_only: false,
             physics_only_frame: false,
             render_pipeline,
+            render_pipeline_dark,
             post_pipeline,
             bloom_pipeline,
             bloom_bgl,
@@ -3893,7 +3927,10 @@ impl ShbtWebGpuEngine {
             rpass.set_pipeline(&self.render_pipeline);
             rpass.set_bind_group(0, &bg, &[]);
             rpass.set_bind_group(1, &bg1, &[]);
-            rpass.draw(0..6, 0..self.num_particles);
+            rpass.draw(0..4, 0..self.num_particles);
+            // Dark-branch ghosts: Channel B only (Channel-A target write-masked off).
+            rpass.set_pipeline(&self.render_pipeline_dark);
+            rpass.draw(0..4, 0..self.num_particles);
 
             // Entropy streamline sprites (Enhancement 3).
             rpass.set_pipeline(&self.tracer_render_pipeline);

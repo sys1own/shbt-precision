@@ -184,6 +184,15 @@ THROUGH_MILESTONE: int | None = int(_thr) if _thr is not None else None
 _out = _cli_value("--out")
 STILL_TEST_DIR: Path | None = Path(_out).resolve() if _out else None
 
+# Video frame spool: every committed video frame is written to SPOOL_DIR/NNNNN.png (atomically) and the
+# webm is encoded from the spool afterwards, so a long software-rasterised recording is resumable
+# (existing frames are skipped; the physics lattice state is a pure function of the epoch) and can be
+# sharded across worker processes (`--video-shard K/N` renders commits with step % N == K and exits).
+_spool = _cli_value("--spool")
+SPOOL_DIR: Path = Path(_spool).resolve() if _spool else Path(tempfile.gettempdir()) / "shbt_video_spool"
+_shard = _cli_value("--video-shard")
+SHARD_K, SHARD_N = (int(_shard.split("/")[0]), int(_shard.split("/")[1])) if _shard else (0, 1)
+
 # z at which the canonical SHBT cosmic-age integral t(z) equals 14.000 Gyr
 # (a = 1.01442, i.e. a small *negative* redshift just after the present epoch,
 # in the first ~11% of Stage 4). Solved by bisection on cosmic_age_gyr();
@@ -1136,28 +1145,7 @@ async def record_video_session(p) -> Path | None:
     if OUTPUT_VIDEO_PATH.exists():
         OUTPUT_VIDEO_PATH.unlink()
 
-    ffmpeg_cmd = [
-        ffmpeg_exe,
-        "-y",
-        "-f", "image2pipe",
-        "-vcodec", "png",
-        "-r", str(TARGET_FPS // max(1, FRAME_STRIDE) if FRAME_STRIDE > 1 else TARGET_FPS),
-        "-i", "-",
-        "-c:v", "libvpx-vp9",
-        "-b:v", "10M",
-        "-crf", "18",
-        "-deadline", "realtime",
-        "-cpu-used", "4",
-        "-pix_fmt", "yuv420p",
-        str(OUTPUT_VIDEO_PATH),
-    ]
-
-    ffmpeg_proc = subprocess.Popen(
-        ffmpeg_cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
+    SPOOL_DIR.mkdir(parents=True, exist_ok=True)
 
     total_commits = TOTAL_FRAMES // FRAME_STRIDE
     print(
@@ -1166,9 +1154,21 @@ async def record_video_session(p) -> Path | None:
 
     cdp = await page.context.new_cdp_session(page)
     t_start = time.time()
+    n_done = 0
 
-    try:
-        # Frame 0: Pristine primordial bit loading at z = 1e14 captured before timeline advances
+    def spool_path(step: int) -> Path:
+        return SPOOL_DIR / f"{step:05d}.png"
+
+    def spool_write(step: int, png: bytes) -> None:
+        tmp = SPOOL_DIR / f".{step:05d}.png.tmp"
+        tmp.write_bytes(png)
+        tmp.replace(spool_path(step))
+
+    def mine(step: int) -> bool:
+        return step % SHARD_N == SHARD_K and not (spool_path(step).exists() and spool_path(step).stat().st_size > 0)
+
+    # Frame 0: Pristine primordial bit loading at z = 1e14 captured before timeline advances
+    if mine(0):
         z_0, cam_pos_0, cam_look_0 = evaluate_trajectory(0.0)
         await page.evaluate(
             "([pos, look, z]) => window.__SHBT_ENGINE__.update_cosmic_state(z, pos, look)",
@@ -1184,38 +1184,60 @@ async def record_video_session(p) -> Path | None:
                     [z_0, cam_pos_0, cam_look_0],
                 )
         screenshot_0 = await cdp.send("Page.captureScreenshot", {"format": "png"})
-        ffmpeg_proc.stdin.write(base64.b64decode(screenshot_0["data"]))
+        spool_write(0, base64.b64decode(screenshot_0["data"]))
 
-        for step in range(1, total_commits):
-            progress = (step * FRAME_STRIDE) / float(TOTAL_FRAMES - 1)
-            z_now, cam_pos, cam_look = evaluate_trajectory(progress)
+    todo = [st for st in range(1, total_commits) if mine(st)]
+    print(f"[*] shard {SHARD_K}/{SHARD_N}: {len(todo)} frames to render ({total_commits - len(todo)} already spooled or in other shards)")
+    for step in todo:
+        progress = (step * FRAME_STRIDE) / float(TOTAL_FRAMES - 1)
+        z_now, cam_pos, cam_look = evaluate_trajectory(progress)
 
-            # Deterministic simulation advance synchronized with WebGPU onSubmittedWorkDone
-            await page.evaluate(
-                "([pos, look, z]) => window.advanceSimulationFrame(pos, look, z)",
-                [cam_pos, cam_look, z_now],
-            )
+        # Deterministic simulation advance synchronized with WebGPU onSubmittedWorkDone
+        await page.evaluate(
+            "([pos, look, z]) => window.advanceSimulationFrame(pos, look, z)",
+            [cam_pos, cam_look, z_now],
+        )
 
-            # Synchronous CDP screenshot extraction
-            screenshot = await cdp.send("Page.captureScreenshot", {"format": "png"})
-            png_bytes = base64.b64decode(screenshot["data"])
+        # Synchronous CDP screenshot extraction
+        screenshot = await cdp.send("Page.captureScreenshot", {"format": "png"})
+        spool_write(step, base64.b64decode(screenshot["data"]))
+        n_done += 1
 
-            ffmpeg_proc.stdin.write(png_bytes)
+        if n_done % 25 == 0 or step == todo[-1]:
+            elapsed = time.time() - t_start
+            fps = n_done / max(0.001, elapsed)
+            eta = (len(todo) - n_done) / max(0.001, fps)
+            print(f"    [PROGRESS] shard {SHARD_K}/{SHARD_N} commit {step + 1}/{total_commits} (z = {z_now:.3e}) - {n_done}/{len(todo)} rendered, {fps:.3f} fps (ETA: {eta:.0f}s)", flush=True)
 
-            if (step + 1) % 100 == 0 or step == total_commits - 1:
-                elapsed = time.time() - t_start
-                fps = (step + 1) / max(0.001, elapsed)
-                eta = (total_commits - (step + 1)) / max(0.001, fps)
-                print(f"    [PROGRESS] Commit {step + 1}/{total_commits} (z = {z_now:.3e}) - {fps:.1f} fps (ETA: {eta:.0f}s)")
-    finally:
-        ffmpeg_proc.stdin.close()
-        stdout, stderr = ffmpeg_proc.communicate()
-        if ffmpeg_proc.returncode != 0:
-            print(f"[FFMPEG ERROR] {stderr.decode('utf-8', errors='ignore')}")
-
-    print("[*] Video pipe closed. Verifying output video...")
     await browser.close()
     shutil.rmtree(temp_profile_dir, ignore_errors=True)
+    if SHARD_N > 1:
+        return None
+
+    # Encode the spooled frames (all shards must have finished).
+    missing = [st for st in range(total_commits) if not (spool_path(st).exists() and spool_path(st).stat().st_size > 0)]
+    if missing:
+        raise RuntimeError(f"video spool incomplete: {len(missing)} frames missing (first: {missing[:5]})")
+    OUTPUT_VIDEO_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if OUTPUT_VIDEO_PATH.exists():
+        OUTPUT_VIDEO_PATH.unlink()
+    in_fps = TARGET_FPS // max(1, FRAME_STRIDE) if FRAME_STRIDE > 1 else TARGET_FPS
+    ffmpeg_cmd = [
+        ffmpeg_exe, "-y",
+        "-framerate", str(in_fps),
+        "-i", str(SPOOL_DIR / "%05d.png"),
+        "-c:v", "libvpx-vp9",
+        "-b:v", "10M",
+        "-crf", "18",
+        "-deadline", "realtime",
+        "-cpu-used", "4",
+        "-pix_fmt", "yuv420p",
+        str(OUTPUT_VIDEO_PATH),
+    ]
+    enc = subprocess.run(ffmpeg_cmd, capture_output=True)
+    if enc.returncode != 0:
+        print(f"[FFMPEG ERROR] {enc.stderr.decode('utf-8', errors='ignore')}")
+    print("[*] Video encoded. Verifying output video...")
     return OUTPUT_VIDEO_PATH if OUTPUT_VIDEO_PATH.exists() else None
 
 
@@ -1649,6 +1671,21 @@ def main() -> None:
         for a in bad:
             print("   FAILED:", a["name"], a["detail"])
         sys.exit(1 if bad else 0)
+    if SHARD_N > 1:
+        # Render-only worker: writes its share of video frames to the spool and exits (no purge, no encode).
+        from playwright.async_api import async_playwright
+
+        async def _shard_worker():
+            async with async_playwright() as p:
+                await record_video_session(p)
+
+        srv = start_server()
+        try:
+            asyncio.run(_shard_worker())
+        finally:
+            if srv is not None:
+                srv.shutdown()
+        sys.exit(0)
     if "--verify" in sys.argv:
         sys.exit(0 if verify(milestones_only) else 1)
     srv = start_server()
