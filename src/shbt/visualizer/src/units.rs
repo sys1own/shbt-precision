@@ -352,6 +352,21 @@ pub fn kappa_get(f_load: f32) -> f32 {
     (1.0 / D_EFF_0) * (1.0 + C_EFF_OVER_D1 * f_load)
 }
 
+/// Expansion rate E(a) = H/H_0 of the Tier-1 growth ODE (`precision_cosmology.
+/// solve_shbt_2lpt_growth_factors`): flat LCDM with Omega_m = 0.315, no radiation. The PM integrator
+/// uses the same E so that Tier-2 linear growth reproduces Tier-1 D_1(a).
+#[inline(always)]
+pub fn e_growth(a: f64) -> f64 {
+    const OMEGA_M_GROWTH: f64 = 0.315;
+    (OMEGA_M_GROWTH / (a * a * a) + (1.0 - OMEGA_M_GROWTH)).sqrt()
+}
+
+/// Forward loading fraction inside the Tier-1 growth ODE (`f_load = 0.101866 a^3` for a >= 0.05).
+#[inline(always)]
+pub fn f_load_growth(a: f64) -> f64 {
+    if a < 0.05 { 0.0 } else { 0.101866 * a * a * a }
+}
+
 /// Default Tier-2 WebGPU visualizer architectural defaults.
 #[allow(dead_code)]
 pub const DEFAULT_BASE_SPLAT_RADIUS: f32 = 0.85;
@@ -497,12 +512,20 @@ impl MetrologyPipeline {
         base.powf(0.25) * scale_factor
     }
 
-    /// Calculate supercomoving conformal time step Delta tau strictly at the
-    /// midpoint scale factor a_{1/2} = a_n + 1/2 Delta a per Theorem 15:
-    /// Delta tau = Delta a / (a_{1/2}^{3/2} * H(a_{1/2}) / H_0)
+    /// Calculate the supercomoving conformal time step Delta tau at the midpoint scale factor
+    /// a_{1/2} = a_n + 1/2 Delta a (Martel-Shapiro, Theorem 15 / main.tex Eq. (supercomoving-dtau)):
+    ///
+    /// Delta tau = Delta a / (a_{1/2}^3 * E(a_{1/2})),    d tau = H_0 dt / a^2.
+    ///
+    /// The cube is essential: with x~' = p~ and p~' = -A(a) grad Phi~ the growing mode obeys the
+    /// Tier-1 ODE D'' + (3/a + E'/E) D' = (3 Omega_m / 2) (1 - 10/33 f_load) D / (a^5 E^2) exactly
+    /// only for d tau = da / (a^3 E). (A previous revision used a^{3/2}, which compressed the
+    /// z = 100 -> 0 budget from ~31.8 to ~1.5 and froze early growth.) `e_ratio` is the
+    /// expansion rate of the Tier-1 growth solver, see [`e_growth`].
     #[inline(always)]
-    pub fn calculate_conformal_time_step(da: f32, a_half: f32, h_ratio: f32) -> f32 {
-        da / (a_half.max(1e-4).powf(1.5) * h_ratio.max(1e-4))
+    pub fn calculate_conformal_time_step(da: f32, a_half: f32, e_ratio: f32) -> f32 {
+        let a = a_half.max(1e-4);
+        da / (a * a * a * e_ratio.max(1e-4))
     }
 
     /// Assemble the KDK uniform block. `a`/`a_next` bracket the current
@@ -527,7 +550,7 @@ impl MetrologyPipeline {
         let a_next = a + da;
         let a_half = a + 0.5 * da;
 
-        let dtau = Self::calculate_conformal_time_step(da, a_half, h_h0);
+        let dtau = Self::calculate_conformal_time_step(da, a_half, e_growth(a_half as f64) as f32);
         let half_dtau = 0.5 * dtau;
         let eps_soft = eta_soft / grid_size;
         let eps_soft_sq = eps_soft * eps_soft;
@@ -1521,6 +1544,39 @@ mod tests {
         let chi_1000 = params.comoving_event_horizon(1000.0);
         // At a = 1000, chi_event ~ 5.33 Mpc
         assert!((chi_1000 - 5.33).abs() < 0.2);
+    }
+
+    /// Linear single-mode KDK in the Martel-Shapiro supercomoving frame: s' = p, p' = A(a) s with
+    /// dtau = da / (a_half^3 E(a_half)) must reproduce the Tier-1 growing mode D1(a) (SHBT-loaded
+    /// ODE, `precision_cosmology.solve_shbt_2lpt_growth_factors`) and tau(1/101 -> 1) = 31.7547.
+    #[test]
+    fn test_supercomoving_kdk_reproduces_tier1_d1() {
+        // Tier-1 D1 (D1 -> a at early times): z = 100, 16, 3, 1, 0
+        let d1 = [(100.0f64, 0.009900986299474853f64), (16.0, 0.05881879179367181),
+                  (3.0, 0.2484691556958434), (1.0, 0.477854879048873), (0.0, 0.7864253918782095)];
+        let a_init = 1.0 / 101.0;
+        let dlna = 0.02f64;
+        let a_coupling = |a: f64| 1.5 * 0.315 * a * (1.0 - (10.0 / 33.0) * f_load_growth(a));
+        let (mut a, mut s, mut tau) = (a_init, 1.0f64, 0.0f64);
+        let mut p = a_init * a_init * e_growth(a_init) * s; // growing mode, f_1 = 1 at z = 100
+        for &(z, d) in &d1[1..] {
+            let a_t = 1.0 / (1.0 + z);
+            let n = ((a_t / a).ln() / dlna).ceil() as usize;
+            let ds = (a_t / a).ln() / n as f64;
+            for _ in 0..n {
+                let a1 = a * ds.exp();
+                let a_half = 0.5 * (a + a1);
+                let dtau = MetrologyPipeline::calculate_conformal_time_step((a1 - a) as f32, a_half as f32, e_growth(a_half) as f32) as f64;
+                tau += dtau;
+                p += 0.5 * dtau * a_coupling(a) * s;
+                s += dtau * p;
+                p += 0.5 * dtau * a_coupling(a1) * s;
+                a = a1;
+            }
+            let expect = d / d1[0].1;
+            assert!((s / expect - 1.0).abs() < 2.0e-3, "z = {z}: KDK growth {s} vs Tier-1 {expect}");
+        }
+        assert!((tau - 31.7547).abs() < 0.02, "tau(1/101 -> 1) = {tau}");
     }
 
     #[test]
