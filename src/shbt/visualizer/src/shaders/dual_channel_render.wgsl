@@ -389,12 +389,15 @@ fn vs_particle_billboard(
     // spacing) so the particle lattice is resolved as a continuous density field
     // rather than as a regular dot grid. 19 px at the 280-unit reference distance
     // corresponds to a Gaussian sigma of ~2.2 box units.
-    var splat_px = (19.0 * max(sph_radius, 0.45) + 0.0 * (min_px + max_px)) * (ref_dist / cam_dist);
+    // Linear-epoch regime (z > 5): the field is a smooth lattice (epoch gain 0.015), so the
+    // kernel relaxes to 5 px; fragment cost scales with the kernel area.
+    let kernel_px = mix(19.0, 5.0, smoothstep(5.0, 8.0, z_cam));
+    var splat_px = (kernel_px * max(sph_radius, 0.45) + 0.0 * (min_px + max_px)) * (ref_dist / cam_dist);
     // Early-universe fluid smoothing: for z > 15 low-density gas splats are
     // enlarged so Cartesian lattice points merge into a continuous medium.
     let early_fluid = smoothstep(15.0, 40.0, z_cam)
         * (1.0 - smoothstep(1.0, 3.0, rho_b));
-    splat_px = splat_px * (1.0 + 0.5 * early_fluid);
+    splat_px = splat_px * (1.0 + 0.0 * early_fluid);
 
     if (seed_glow > 0.0) {
         splat_px = splat_px * 1.15;
@@ -436,7 +439,7 @@ fn vs_particle_billboard(
     out.charge_flags = p.charge_flags;
     out.n_local = rho_b;
     out.slab_w = slab_w;
-    if (slab_w < 0.008 && z_cam < 30.0 && seed_glow <= 0.0) {
+    if (slab_w < 0.008 && seed_glow <= 0.0) {
         out.clip_position = vec4<f32>(0.0, 0.0, -2.0, 1.0);
     }
 
@@ -525,7 +528,7 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     let self_absorbed_lum = 1.0 - exp(-d_tau);
     let rho3 = rho_b * rho_b * rho_b;
     let emission_measure = rho3 / (1.0 + 0.01 * rho3);
-    let slab_gain = select(1.0, in.slab_w, z < 30.0);
+    let slab_gain = in.slab_w;
     let compressed_lum = void_weight * 0.020 * emission_measure * slab_gain + 0.0 * self_absorbed_lum;
 
     // Unified cohesive astrophysical palette:
