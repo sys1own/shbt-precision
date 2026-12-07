@@ -7,13 +7,18 @@ across cosmic epochs, resolves axial caustic stacking, verifies the HUD DOM
 telemetry contract at each milestone, and records the run to
 visualizer/recordings/full_cosmic_evolution.webm.
 
-Spec milestones (canonical capture names, shbt12 visual checklist):
-  m0  z = 1e14     01_primordial_bit_loading.png
-  m1  z = 1e10     02_baryogenesis_derendering.png (quench -> eta_D ~ 69.7%)
-  m2  z = 16       03_ghost_seed_genesis.png (seeds > 0, M_seed > 0, P_debt > 0)
-  m3  z = 3        04_causal_point_proto_galaxies.png (debt > 5e11 GW, quench lock)
-  m4  z = 1        05_cosmic_web_lensing.png (caustics > 0, gamma_max > 0.1)
-  m5  z -> -0.999  06_asymptotic_horizon_freeze.png
+Canonical 11-milestone sequence (chronological; see MILESTONE_PNG):
+  m0  z = 1e14      01_primordial_bit_loading.png
+  m1  z = 1e10      02_baryogenesis_derendering.png (quench -> eta_D ~ 69.7%)
+  m2  z = 16        03_ghost_seed_genesis.png (seeds > 0, M_seed > 0, P_debt > 0)
+  m3  z = 3.86      04_early_filament_network.png
+  m4  z = 3         05_causal_point_proto_galaxies.png
+  m5  z = 1         06_cosmic_noon_peak_clustering.png
+  m6  z = 0.55      07_mature_cosmic_web_7gyr.png
+  m7  z = 0         08_present_epoch_universe.png (t = 13.79 Gyr)
+  m8  z = -0.01422  09_cosmic_web_14gyr.png (t = 14.00 Gyr, Z_14GYR)
+  m9  z = -0.70     10_desitter_acceleration_voids.png
+  m10 z = -0.999    11_desitter_horizon_freeze.png
 """
 from __future__ import annotations
 
@@ -146,8 +151,59 @@ TOTAL_FRAMES = int(TOTAL_DURATION_SECONDS * TARGET_FPS)
 FRAME_STRIDE = get_frame_stride()
 STRICT_FPS = os.getenv("SHBT_STRICT_FPS", "0") == "1"
 MILESTONE_DWELL_PRESENTED = int(os.getenv("SHBT_MILESTONE_DWELL", "30"))
+# Recorder neutrality: by default the N-body is integrated by the *physical* supercomoving time
+# Delta tau(z_prev -> z) (index.js `stepPhysical`), so the particle state at a given z is
+# independent of milestone dwell, --stride and the milestone set. Dwell then only means
+# `MILESTONE_SETTLE` extra render frames at dtau = 0 (GPU-readback / HUD settling).
+# SHBT_LEGACY_STEPPING=1 restores the legacy per-frame dtau = 0.05 integration (history-dependent;
+# this is how the previously committed stills were produced, with SHBT_MILESTONE_DWELL=10).
+LEGACY_STEPPING = os.getenv("SHBT_LEGACY_STEPPING", "0") == "1"
+MILESTONE_SETTLE = max(1, int(os.getenv("SHBT_MILESTONE_SETTLE", "4")))
+LEGACY_INIT_SCRIPT = "window.__SHBT_LEGACY_STEPPING__ = true;"
 
 BOX_SIZE = 222.5502
+
+
+def _cli_value(flag: str) -> str | None:
+    for idx, arg in enumerate(sys.argv):
+        if arg == flag and idx + 1 < len(sys.argv):
+            return sys.argv[idx + 1]
+        if arg.startswith(flag + "="):
+            return arg.split("=", 1)[1]
+    return None
+
+
+# Single-epoch test mode (Phase-3 still gate): `--only-milestone N --out DIR`
+# captures just milestone N into DIR (never into recordings/ or milestones/).
+_only = _cli_value("--only-milestone")
+ONLY_MILESTONE: int | None = int(_only) if _only is not None else None
+# `--through-milestone N` (with --out): replay milestones 0..N in order (history-faithful,
+# since the offline N-body state depends on every step taken before a capture).
+_thr = _cli_value("--through-milestone")
+THROUGH_MILESTONE: int | None = int(_thr) if _thr is not None else None
+_out = _cli_value("--out")
+STILL_TEST_DIR: Path | None = Path(_out).resolve() if _out else None
+
+# Video frame spool: every committed video frame is written to SPOOL_DIR/NNNNN.png (atomically) and the
+# webm is encoded from the spool afterwards, so a long software-rasterised recording is resumable
+# (existing frames are skipped; the physics lattice state is a pure function of the epoch) and can be
+# sharded across worker processes (`--video-shard K/N` renders commits with step % N == K and exits).
+_spool = _cli_value("--spool")
+SPOOL_DIR: Path = Path(_spool).resolve() if _spool else Path(tempfile.gettempdir()) / "shbt_video_spool"
+_shard = _cli_value("--video-shard")
+SHARD_K, SHARD_N = (int(_shard.split("/")[0]), int(_shard.split("/")[1])) if _shard else (0, 1)
+
+# z at which the canonical SHBT cosmic-age integral t(z) equals 14.000 Gyr
+# (a = 1.01442, i.e. a small *negative* redshift just after the present epoch,
+# in the first ~11% of Stage 4). Solved by bisection on cosmic_age_gyr();
+# asserted against the 1024-point integral at import time below.
+Z_14GYR = -0.014218788921179
+
+# Canonical physics-lattice nodes (z of every milestone after z_init = 100): registered in EVERY
+# session (stills and video) so the engine state is a function of the epoch only (index.js
+# `physBuildNodes`: a_k = a_init e^{k dlna} U milestone epochs).
+PHYS_NODE_Z = [16.0, 3.86, 3.0, 1.0, 0.55, 0.0, Z_14GYR, -0.70, -0.999]
+T_TARGET_14GYR = 14.0
 
 MILESTONE_Z = {
     0: 1.0e14,
@@ -158,8 +214,9 @@ MILESTONE_Z = {
     5: 1.0,
     6: 0.55,
     7: 0.0,
-    8: -0.70,
-    9: -0.999,
+    8: Z_14GYR,
+    9: -0.70,
+    10: -0.999,
 }
 MILESTONE_LABEL = {
     0: "primordial bit loading",
@@ -170,8 +227,9 @@ MILESTONE_LABEL = {
     5: "cosmic noon peak clustering",
     6: "mature cosmic web (7-8 Gyr)",
     7: "present epoch universe",
-    8: "de Sitter acceleration voids",
-    9: "asymptotic horizon freeze",
+    8: "mature cosmic web (14.0 Gyr)",
+    9: "de Sitter acceleration voids",
+    10: "asymptotic horizon freeze",
 }
 
 MILESTONE_PNG = {
@@ -183,9 +241,16 @@ MILESTONE_PNG = {
     5: "06_cosmic_noon_peak_clustering.png",
     6: "07_mature_cosmic_web_7gyr.png",
     7: "08_present_epoch_universe.png",
-    8: "09_desitter_acceleration_voids.png",
-    9: "10_desitter_horizon_freeze.png",
+    8: "09_cosmic_web_14gyr.png",
+    9: "10_desitter_acceleration_voids.png",
+    10: "11_desitter_horizon_freeze.png",
 }
+
+# Pre-renumbering (10-milestone) names: purged so no stale PNG survives.
+LEGACY_MILESTONE_PNG = (
+    "09_desitter_acceleration_voids.png",
+    "10_desitter_horizon_freeze.png",
+)
 
 OMEGA_M_COSMO = 0.315
 OMEGA_R0_COSMO = 9.2e-5
@@ -212,6 +277,8 @@ def cosmic_age_gyr(z: float) -> float:
         acc += w / e
     return du * acc / H0_GYR_COSMO
 
+
+assert abs(cosmic_age_gyr(Z_14GYR) - T_TARGET_14GYR) < 1.0e-6, "Z_14GYR drifted from t(z) = 14.000 Gyr"
 
 # Precomputed 1D monotonic cosmic age lookup grid for z in [0.0, 30.0]
 _Z_DENSE = np.linspace(0.0, 30.0, 3000)
@@ -436,17 +503,95 @@ def start_server() -> socketserver.ThreadingTCPServer | None:
     return srv
 
 
+# --- Opt-in particle-state audit (forensics only; never active in canonical runs) ------------
+# SHBT_AUDIT_PARTICLES_DIR=<dir> wraps GPUDevice.createBuffer so the labelled particle buffer can
+# be copied back after each milestone capture and dumped as float32 [N, 8] =
+# (x, y, z, vx, vy, vz, channel, grav_mass) in <dir>/particles_<idx>.npy for P(k)/T-web/void metrics.
+AUDIT_PARTICLES_DIR = os.getenv("SHBT_AUDIT_PARTICLES_DIR")
+AUDIT_INIT_SCRIPT = """
+(() => {
+  const orig = GPUDevice.prototype.createBuffer;
+  window.__auditBufs = {};
+  GPUDevice.prototype.createBuffer = function (desc) {
+    const b = orig.call(this, desc);
+    if (desc && desc.label) { window.__auditBufs[desc.label] = b; window.__auditDev = this; }
+    return b;
+  };
+  window.__auditReadParticles = async () => {
+    const dev = window.__auditDev, src = window.__auditBufs["ParticleBuffer_Ping"];
+    const n = 262144, stride = 64;
+    const stage = dev.createBuffer({ size: n * stride, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    const enc = dev.createCommandEncoder();
+    enc.copyBufferToBuffer(src, 0, stage, 0, n * stride);
+    dev.queue.submit([enc.finish()]);
+    await stage.mapAsync(GPUMapMode.READ);
+    const f = new Float32Array(stage.getMappedRange().slice(0));
+    const u = new Uint32Array(f.buffer);
+    const out = new Float32Array(n * 8);
+    for (let i = 0; i < n; i++) {
+      const o = i * 16;
+      out[i*8] = f[o]; out[i*8+1] = f[o+1]; out[i*8+2] = f[o+2];
+      out[i*8+3] = f[o+4]; out[i*8+4] = f[o+5]; out[i*8+5] = f[o+6];
+      out[i*8+6] = u[o+3]; out[i*8+7] = f[o+13];
+    }
+    stage.destroy();
+    let bin = ""; const bytes = new Uint8Array(out.buffer);
+    for (let i = 0; i < bytes.length; i += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+    return btoa(bin);
+  };
+})();
+"""
+
+
+async def audit_dump_particles(page, tag: str) -> None:
+    if not AUDIT_PARTICLES_DIR:
+        return
+    b64 = await page.evaluate("() => window.__auditReadParticles()")
+    arr = np.frombuffer(base64.b64decode(b64), dtype=np.float32).reshape(-1, 8)
+    out = Path(AUDIT_PARTICLES_DIR)
+    out.mkdir(parents=True, exist_ok=True)
+    np.save(out / f"particles_{tag}.npy", arr)
+    print(f"    [AUDIT] dumped particles_{tag}.npy ({arr.shape[0]} particles)")
+
+
+async def _read_r_adm(page) -> int:
+    """Parse R_adm from the Causal-Point Observer Activity HUD row."""
+    import re
+
+    txt = await page.inner_text("#hud-observers")
+    m = re.search(r"R\s*adm\s*=\s*(\d+)", txt)
+    return int(m.group(1)) if m else -1
+
+
+def web_contrast(path: Path) -> float:
+    """Luminance standard deviation of the central 40% x 60% of the frame (the
+    region the left-docked HUD must never obscure): > 0 only if cosmic-web
+    structure is actually rendered there."""
+    from PIL import Image
+
+    with Image.open(path) as im:
+        g = np.array(im.convert("L"), dtype=np.float64) / 255.0
+    h, w = g.shape
+    return float(np.std(g[int(0.2 * h):int(0.8 * h), int(0.3 * w):int(0.7 * w)]))
+
+
 async def verify_hud_telemetry_milestone(page, milestone_idx: int, z: float, results: List[Dict]) -> bool:
     """Spec DOM telemetry gate. Returns True when all hard asserts pass."""
     print(f"[*] Milestone {milestone_idx} ({MILESTONE_LABEL[milestone_idx]}, target z = {z:.3e})")
     ok = True
     await page.wait_for_selector("#hud-telemetry-overlay", state="attached", timeout=30_000)
-    MILESTONES_DIR.mkdir(parents=True, exist_ok=True)
-    shot1 = RECORDINGS_DIR / MILESTONE_PNG[milestone_idx]
-    shot2 = MILESTONES_DIR / MILESTONE_PNG[milestone_idx]
-    await page.screenshot(path=str(shot1))
-    await page.screenshot(path=str(shot2))
-    print(f"    [SAVED] {shot1.name} (recordings/ and milestones/)")
+    if STILL_TEST_DIR is not None:
+        STILL_TEST_DIR.mkdir(parents=True, exist_ok=True)
+        shot1 = shot2 = STILL_TEST_DIR / MILESTONE_PNG[milestone_idx]
+        await page.screenshot(path=str(shot1))
+        print(f"    [SAVED] {shot1} (single-epoch test mode)")
+    else:
+        MILESTONES_DIR.mkdir(parents=True, exist_ok=True)
+        shot1 = RECORDINGS_DIR / MILESTONE_PNG[milestone_idx]
+        shot2 = MILESTONES_DIR / MILESTONE_PNG[milestone_idx]
+        await page.screenshot(path=str(shot1))
+        await page.screenshot(path=str(shot2))
+        print(f"    [SAVED] {shot1.name} (recordings/ and milestones/)")
 
     redshift_text = await page.inner_text("#hud-redshift-val")
     quench_text = await page.inner_text("#hud-quench-fraction-val")
@@ -494,11 +639,30 @@ async def verify_hud_telemetry_milestone(page, milestone_idx: int, z: float, res
         note("quench in [68, 71]", q_ok, f"{quench_val:.2f}% (theoretical 23/33 = 69.70%)")
     elif milestone_idx == 4:
         debt_val_gw = float(landauer_text.replace("GW", "").replace(",", "").strip())
-        d_ok = debt_val_gw > 5.0e11
-        note("landauer_debt > 5e11 GW", d_ok, f"{debt_val_gw:.3e} GW")
         quench_val = float(quench_text.replace("%", "").strip())
         q_ok = abs(quench_val - 69.7) < 1.0
         note("quench = 69.7 +/- 1.0", q_ok, f"{quench_val:.2f}%")
+
+    # Left-dock layout contract: telemetry panel on top, control card below it,
+    # both flush-left with a clear vertical gap and clear of the central web.
+    lay = await page.evaluate(
+        """() => { const r = (id) => { const e = document.getElementById(id); if (!e) return null;
+                     const b = e.getBoundingClientRect();
+                     return {l: b.left, t: b.top, r: b.right, b: b.bottom}; };
+                   return {hud: r('hud'), ctl: r('controls'), vh: innerHeight, vw: innerWidth,
+                           banner: r('phase-banner'), ovl: r('hud-telemetry-overlay')}; }"""
+    )
+    hud_r, ctl_r = lay["hud"], lay["ctl"]
+    gap = ctl_r["t"] - hud_r["b"]
+    note("left-dock: control card below telemetry panel (gap >= 8 px)", gap >= 8.0, f"gap = {gap:.1f} px")
+    note("left-dock: flush-left alignment (|dl| <= 1 px)", abs(hud_r["l"] - ctl_r["l"]) <= 1.0,
+         f"hud.left = {hud_r['l']:.1f}, controls.left = {ctl_r['l']:.1f}")
+    note("left-dock: control card inside viewport & <= 30% width",
+         ctl_r["b"] <= lay["vh"] and ctl_r["r"] <= 0.30 * lay["vw"],
+         f"bottom = {ctl_r['b']:.1f}/{lay['vh']}, right = {ctl_r['r']:.1f}/{lay['vw']}")
+    note("left-dock: clear of top banner",
+         lay["banner"]["l"] >= max(hud_r["r"], ctl_r["r"]) + 4.0,
+         f"banner.left = {lay['banner']['l']:.1f}, dock.right = {max(hud_r['r'], ctl_r['r']):.1f}")
 
     # UIIPM HUD contract at the canonical lock theta_0 / Regime II.
     import re
@@ -577,6 +741,14 @@ async def verify_hud_telemetry_milestone(page, milestone_idx: int, z: float, res
         note("caustic:seed 1:1 parity", caustics == seeds, f"{caustics} caustics vs {seeds} seeds")
         note("theta_E in [0.01, 0.09] rad", 0.01 <= te <= 0.09, f"{te:.4f} rad")
     elif milestone_idx == 4:
+        _debt_gw_hud = float(landauer_text.replace("GW", "").replace(",", "").strip())
+        # Physical invariant (shbt7): P_debt = 906 GW x M_seed[M_sun]. The ledger is
+        # now emergent (deterministic seed compaction), so the absolute value is not a
+        # tunable threshold; the identity and strict positivity are what must hold.
+        m_seed_ms = float(metrics.get("totalMass") or 0.0)
+        d_ok = _debt_gw_hud > 0.0 and m_seed_ms > 0.0 and abs(_debt_gw_hud / (906.0 * m_seed_ms) - 1.0) < 0.01
+        note("landauer_debt == 906 GW x M_seed (1%)", d_ok,
+             f"{_debt_gw_hud:.3e} GW vs {906.0 * m_seed_ms:.3e} GW (M_seed {m_seed_ms:.3e})")
         # Causal-point proto-galaxies (z = 3.00)
         seeds = metrics.get("seedCount") or 0
         mass = metrics.get("totalMass") or 0.0
@@ -621,6 +793,32 @@ async def verify_hud_telemetry_milestone(page, milestone_idx: int, z: float, res
         note("caustic:seed 1:1 parity", caustics == seeds, f"{caustics} caustics vs {seeds} seeds")
         note("theta_E in [0.01, 0.09] rad", 0.01 <= te <= 0.09, f"{te:.4f} rad")
     elif milestone_idx == 8:
+        # Mature cosmic web at t = 14.0 Gyr (z = Z_14GYR ~ -0.0142, a ~ 1.0144):
+        # just past the present epoch, observers still ACTIVE (R_adm > 0; the
+        # R_adm = 0 freeze only occurs as z -> -0.999), f_load ~ 0.10-0.12.
+        age = metrics.get("t_gyr") or 0.0
+        f_load = metrics.get("f_load")
+        caustics = metrics.get("active_caustics") or 0
+        seeds = metrics.get("seedCount") or 0
+        te = metrics.get("max_einstein_radius") or 0.0
+        frozen = bool(metrics.get("horizon_frozen"))
+        z_hud = float(redshift_text.replace(",", "").strip())
+        r_adm = await _read_r_adm(page)
+        age_txt = (await page.inner_text("#hud-time")).strip()
+        note("cosmic age = 14.0 +/- 0.05 Gyr", abs(age - T_TARGET_14GYR) <= 0.05, f"{age:.4f} Gyr")
+        note("Horizon Bar reads 'Cosmic Age: 14.0 Gyr'", age_txt.startswith("Cosmic Age: 14.0 Gyr"), repr(age_txt))
+        note("z small & negative (t(z) = 14.0 +/- 0.05 Gyr)",
+             -0.03 < z_hud < 0.0 and abs(cosmic_age_gyr(z_hud) - T_TARGET_14GYR) <= 0.05,
+             f"z_hud = {z_hud:.4f} (target {Z_14GYR:.6f}), t(z_hud) = {cosmic_age_gyr(z_hud):.4f} Gyr")
+        note("f_load in [0.10, 0.12]", f_load is not None and 0.10 <= f_load <= 0.12, f"{f_load}")
+        note("active_seeds > 0", seeds > 0, f"{seeds} seeds")
+        note("R_adm > 0 (observer set active, not frozen)", r_adm > 0 and not frozen,
+             f"R_adm = {r_adm}, horizon_frozen = {frozen}")
+        note("caustic:seed 1:1 parity", caustics == seeds, f"{caustics} caustics vs {seeds} seeds")
+        note("theta_E in [0.01, 0.09] rad", 0.01 <= te <= 0.09, f"{te:.4f} rad")
+        contrast = web_contrast(shot2)
+        note("cosmic-web contrast non-blank (central sigma > 0.02)", contrast > 0.02, f"sigma = {contrast:.4f}")
+    elif milestone_idx == 9:
         # de Sitter acceleration voids (z = -0.70, t ~ 24-34 Gyr)
         age = metrics.get("t_gyr") or 0.0
         f_load = metrics.get("f_load") or 0.0
@@ -628,7 +826,7 @@ async def verify_hud_telemetry_milestone(page, milestone_idx: int, z: float, res
         note("cosmic age > 15.0 Gyr", age > 15.0, f"{age:.3f} Gyr")
         note("f_load > 0.40", f_load > 0.40, f"{f_load:.4f}")
         note("active_seeds > 0", seeds > 0, f"{seeds} seeds")
-    elif milestone_idx == 9:
+    elif milestone_idx == 10:
         # Asymptotic horizon freeze (z -> -0.999)
         age = metrics.get("t_gyr") or 0.0
         f_load = metrics.get("f_load") or 0.0
@@ -666,10 +864,16 @@ async def verify_pure_dark_toggle(page, results: List[Dict]) -> bool:
         ok = ok and passed
 
     async def settle(n: int = 3) -> None:
-        for _ in range(n):
+        if LEGACY_STEPPING:
+            for _ in range(n):
+                await page.evaluate(
+                    "([dt, z, pos, look]) => window.__SHBT_ENGINE__.stepOffline(dt, z, pos, look)",
+                    [1.0 / TARGET_FPS, z, eye, look],
+                )
+        else:  # render-only settle frames (dtau = 0): the toggle must not perturb the N-body state
             await page.evaluate(
-                "([dt, z, pos, look]) => window.__SHBT_ENGINE__.stepOffline(dt, z, pos, look)",
-                [1.0 / TARGET_FPS, z, eye, look],
+                "([z, pos, look, n]) => window.__SHBT_ENGINE__.stepPhysical(z, pos, look, {settle: n})",
+                [z, eye, look, n],
             )
         await page.evaluate("() => window.__SHBT_ENGINE__.syncGpu()")
 
@@ -714,13 +918,15 @@ async def verify_pure_dark_toggle(page, results: List[Dict]) -> bool:
 MILESTONE_PROGRESS_FOR_TOGGLE = 0.2715
 
 
-def purge_stale_artifacts(milestones_only: bool = False) -> None:
+def purge_stale_artifacts(milestones_only: bool = False, video_only: bool = False) -> None:
     """Remove previous milestone PNGs and recordings so a failed capture can
-    never be mistaken for a fresh one."""
-    for d in (RECORDINGS_DIR, MILESTONES_DIR):
-        for name in MILESTONE_PNG.values():
-            (d / name).unlink(missing_ok=True)
-    TELEMETRY_PATH.unlink(missing_ok=True)
+    never be mistaken for a fresh one. `video_only` keeps the (already fresh)
+    stills and telemetry JSON and only discards the video."""
+    if not video_only:
+        for d in (RECORDINGS_DIR, MILESTONES_DIR):
+            for name in (*MILESTONE_PNG.values(), *LEGACY_MILESTONE_PNG):
+                (d / name).unlink(missing_ok=True)
+        TELEMETRY_PATH.unlink(missing_ok=True)
     if not milestones_only:
         OUTPUT_VIDEO_PATH.unlink(missing_ok=True)
         if RAW_VIDEO_DIR.exists():
@@ -743,6 +949,10 @@ async def capture_milestone_stills_session(p) -> List[Dict]:
         **chromium_launch_kwargs(),
     )
     page = browser.pages[0] if browser.pages else await browser.new_page()
+    if AUDIT_PARTICLES_DIR:
+        await page.add_init_script(AUDIT_INIT_SCRIPT)
+    if LEGACY_STEPPING:
+        await page.add_init_script(LEGACY_INIT_SCRIPT)
 
     page.on("console", _collect_console)
     page.on("pageerror", _collect_pageerror)
@@ -782,6 +992,8 @@ async def capture_milestone_stills_session(p) -> List[Dict]:
     await page.evaluate("() => window.__SHBT_ENGINE__.setShowObservers(false)")
     await page.evaluate("() => window.__SHBT_ENGINE__.setViewportMode(0)")
     await page.evaluate("() => window.__SHBT_ENGINE__.setLensingScale(0.025)")
+    await page.evaluate("(zs) => window.__SHBT_ENGINE__.setPhysicalNodes(zs)", PHYS_NODE_Z)
+    await page.evaluate("() => window.__physReset && window.__physReset()")
 
     milestone_results: List[Dict] = []
     milestone_results.append({
@@ -799,32 +1011,52 @@ async def capture_milestone_stills_session(p) -> List[Dict]:
         {"id": 5, "name": "06_cosmic_noon_peak_clustering.png", "target_z": 1.0, "progress": 0.5223, "captured": False},
         {"id": 6, "name": "07_mature_cosmic_web_7gyr.png", "target_z": 0.55, "progress": 0.6025, "captured": False},
         {"id": 7, "name": "08_present_epoch_universe.png", "target_z": 0.0, "progress": 0.8001, "captured": False},
-        {"id": 8, "name": "09_desitter_acceleration_voids.png", "target_z": -0.70, "progress": 0.9222, "captured": False},
-        {"id": 9, "name": "10_desitter_horizon_freeze.png", "target_z": -0.999, "progress": 1.0000, "captured": False},
+        {"id": 8, "name": "09_cosmic_web_14gyr.png", "target_z": Z_14GYR, "progress": 0.8241, "captured": False},
+        {"id": 9, "name": "10_desitter_acceleration_voids.png", "target_z": -0.70, "progress": 0.9222, "captured": False},
+        {"id": 10, "name": "11_desitter_horizon_freeze.png", "target_z": -0.999, "progress": 1.0000, "captured": False},
     ]
 
     frame_dt = 1.0 / TARGET_FPS
     for m in MILESTONES:
+        if ONLY_MILESTONE is not None and m["id"] != ONLY_MILESTONE:
+            continue
+        if THROUGH_MILESTONE is not None and m["id"] > THROUGH_MILESTONE:
+            continue
         ms_idx = m["id"]
         mz = m["target_z"]
         prog = m["progress"]
         eye, look = compute_camera_trajectory(mz, prog)
-        # Advance multiple offline steps to allow GPU kernels and telemetry readback to settle
-        dwell_steps = max(10, MILESTONE_DWELL_PRESENTED)
-        for _ in range(dwell_steps):
-            await page.evaluate(
-                "([dt, z, pos, look]) => window.__SHBT_ENGINE__.stepOffline(dt, z, pos, look)",
-                [frame_dt, mz, eye, look],
+        if LEGACY_STEPPING:
+            # Legacy: advance multiple offline steps (each integrating dtau = 0.05) before capture
+            dwell_steps = max(10, MILESTONE_DWELL_PRESENTED)
+            for _ in range(dwell_steps):
+                await page.evaluate(
+                    "([dt, z, pos, look]) => window.__SHBT_ENGINE__.stepOffline(dt, z, pos, look)",
+                    [frame_dt, mz, eye, look],
+                )
+        else:
+            # Physical: integrate exactly Delta tau(z_prev -> mz), then settle at dtau = 0
+            m_hud = await page.evaluate(
+                "([z, pos, look, settle]) => window.__SHBT_ENGINE__.stepPhysical(z, pos, look, {settle})",
+                [mz, eye, look, MILESTONE_SETTLE],
             )
+            clock = await page.evaluate("() => window.__SHBT_ENGINE__.physicalClock()")
+            print(f"    [PHYS] z = {mz:.4g}: integrated tau = {clock['tau']:.4f} in {clock['steps']} KDK steps (a = {clock['a']:.6g})")
         await page.evaluate("() => window.__SHBT_ENGINE__.syncGpu()")
         await verify_hud_telemetry_milestone(page, ms_idx, mz, milestone_results)
+        await audit_dump_particles(page, f"m{ms_idx:02d}")
         m["captured"] = True
 
     for m in MILESTONES:
+        if ONLY_MILESTONE is not None and m["id"] != ONLY_MILESTONE:
+            continue
+        if THROUGH_MILESTONE is not None and m["id"] > THROUGH_MILESTONE:
+            continue
         assert m["captured"], f"CRITICAL: Milestone {m['name']} was never triggered during simulation run!"
 
     # UIIPM Pure-Dark Lock toggle (after all canonical stills are on disk).
-    await verify_pure_dark_toggle(page, milestone_results)
+    if ONLY_MILESTONE is None and THROUGH_MILESTONE is None:
+        await verify_pure_dark_toggle(page, milestone_results)
     all_errors = list(BROWSER_ERRORS)
     milestone_results.append({
         "milestone": -3,
@@ -858,6 +1090,10 @@ async def record_video_session(p) -> Path | None:
         **chromium_launch_kwargs(),
     )
     page = browser.pages[0] if browser.pages else await browser.new_page()
+    if LEGACY_STEPPING:
+        await page.add_init_script(LEGACY_INIT_SCRIPT)
+    if AUDIT_PARTICLES_DIR:
+        await page.add_init_script(AUDIT_INIT_SCRIPT)
 
     page.on("console", _collect_console)
     page.on("pageerror", _collect_pageerror)
@@ -897,6 +1133,8 @@ async def record_video_session(p) -> Path | None:
     await page.evaluate("() => window.__SHBT_ENGINE__.setShowObservers(false)")
     await page.evaluate("() => window.__SHBT_ENGINE__.setViewportMode(0)")
     await page.evaluate("() => window.__SHBT_ENGINE__.setLensingScale(0.025)")
+    await page.evaluate("(zs) => window.__SHBT_ENGINE__.setPhysicalNodes(zs)", PHYS_NODE_Z)
+    await page.evaluate("() => window.__physReset && window.__physReset()")
 
     # Reset deterministic stepper and enforce pristine primordial buffer state
     await page.evaluate("() => window.reset_to_primordial()")
@@ -907,28 +1145,7 @@ async def record_video_session(p) -> Path | None:
     if OUTPUT_VIDEO_PATH.exists():
         OUTPUT_VIDEO_PATH.unlink()
 
-    ffmpeg_cmd = [
-        ffmpeg_exe,
-        "-y",
-        "-f", "image2pipe",
-        "-vcodec", "png",
-        "-r", str(TARGET_FPS // max(1, FRAME_STRIDE) if FRAME_STRIDE > 1 else TARGET_FPS),
-        "-i", "-",
-        "-c:v", "libvpx-vp9",
-        "-b:v", "10M",
-        "-crf", "18",
-        "-deadline", "realtime",
-        "-cpu-used", "4",
-        "-pix_fmt", "yuv420p",
-        str(OUTPUT_VIDEO_PATH),
-    ]
-
-    ffmpeg_proc = subprocess.Popen(
-        ffmpeg_cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
+    SPOOL_DIR.mkdir(parents=True, exist_ok=True)
 
     total_commits = TOTAL_FRAMES // FRAME_STRIDE
     print(
@@ -937,54 +1154,94 @@ async def record_video_session(p) -> Path | None:
 
     cdp = await page.context.new_cdp_session(page)
     t_start = time.time()
+    n_done = 0
 
-    try:
-        # Frame 0: Pristine primordial bit loading at z = 1e14 captured before timeline advances
+    def spool_path(step: int) -> Path:
+        return SPOOL_DIR / f"{step:05d}.png"
+
+    def spool_write(step: int, png: bytes) -> None:
+        tmp = SPOOL_DIR / f".{step:05d}.png.tmp"
+        tmp.write_bytes(png)
+        tmp.replace(spool_path(step))
+
+    def mine(step: int) -> bool:
+        return step % SHARD_N == SHARD_K and not (spool_path(step).exists() and spool_path(step).stat().st_size > 0)
+
+    # Frame 0: Pristine primordial bit loading at z = 1e14 captured before timeline advances
+    if mine(0):
         z_0, cam_pos_0, cam_look_0 = evaluate_trajectory(0.0)
         await page.evaluate(
             "([pos, look, z]) => window.__SHBT_ENGINE__.update_cosmic_state(z, pos, look)",
             [cam_pos_0, cam_look_0, z_0],
         )
         if await page.evaluate("() => captureCtx !== null"):
-            # Offscreen capture mode: blit frame 0
-            await page.evaluate("() => window.__SHBT_ENGINE__.stepOffline(0.0, 1e14)")
+            # Offscreen capture mode: blit frame 0 (a < a_ini: no N-body integration)
+            if LEGACY_STEPPING:
+                await page.evaluate("() => window.__SHBT_ENGINE__.stepOffline(0.0, 1e14)")
+            else:
+                await page.evaluate(
+                    "([z, pos, look]) => window.__SHBT_ENGINE__.stepPhysical(z, pos, look, {settle: 0})",
+                    [z_0, cam_pos_0, cam_look_0],
+                )
         screenshot_0 = await cdp.send("Page.captureScreenshot", {"format": "png"})
-        ffmpeg_proc.stdin.write(base64.b64decode(screenshot_0["data"]))
+        spool_write(0, base64.b64decode(screenshot_0["data"]))
 
-        for step in range(1, total_commits):
-            progress = (step * FRAME_STRIDE) / float(TOTAL_FRAMES - 1)
-            z_now, cam_pos, cam_look = evaluate_trajectory(progress)
+    todo = [st for st in range(1, total_commits) if mine(st)]
+    print(f"[*] shard {SHARD_K}/{SHARD_N}: {len(todo)} frames to render ({total_commits - len(todo)} already spooled or in other shards)")
+    for step in todo:
+        progress = (step * FRAME_STRIDE) / float(TOTAL_FRAMES - 1)
+        z_now, cam_pos, cam_look = evaluate_trajectory(progress)
 
-            # Deterministic simulation advance synchronized with WebGPU onSubmittedWorkDone
-            await page.evaluate(
-                "([pos, look, z]) => window.advanceSimulationFrame(pos, look, z)",
-                [cam_pos, cam_look, z_now],
-            )
+        # Deterministic simulation advance synchronized with WebGPU onSubmittedWorkDone
+        await page.evaluate(
+            "([pos, look, z]) => window.advanceSimulationFrame(pos, look, z)",
+            [cam_pos, cam_look, z_now],
+        )
 
-            # Synchronous CDP screenshot extraction
-            screenshot = await cdp.send("Page.captureScreenshot", {"format": "png"})
-            png_bytes = base64.b64decode(screenshot["data"])
+        # Synchronous CDP screenshot extraction
+        screenshot = await cdp.send("Page.captureScreenshot", {"format": "png"})
+        spool_write(step, base64.b64decode(screenshot["data"]))
+        n_done += 1
 
-            ffmpeg_proc.stdin.write(png_bytes)
+        if n_done % 25 == 0 or step == todo[-1]:
+            elapsed = time.time() - t_start
+            fps = n_done / max(0.001, elapsed)
+            eta = (len(todo) - n_done) / max(0.001, fps)
+            print(f"    [PROGRESS] shard {SHARD_K}/{SHARD_N} commit {step + 1}/{total_commits} (z = {z_now:.3e}) - {n_done}/{len(todo)} rendered, {fps:.3f} fps (ETA: {eta:.0f}s)", flush=True)
 
-            if (step + 1) % 100 == 0 or step == total_commits - 1:
-                elapsed = time.time() - t_start
-                fps = (step + 1) / max(0.001, elapsed)
-                eta = (total_commits - (step + 1)) / max(0.001, fps)
-                print(f"    [PROGRESS] Commit {step + 1}/{total_commits} (z = {z_now:.3e}) - {fps:.1f} fps (ETA: {eta:.0f}s)")
-    finally:
-        ffmpeg_proc.stdin.close()
-        stdout, stderr = ffmpeg_proc.communicate()
-        if ffmpeg_proc.returncode != 0:
-            print(f"[FFMPEG ERROR] {stderr.decode('utf-8', errors='ignore')}")
-
-    print("[*] Video pipe closed. Verifying output video...")
     await browser.close()
     shutil.rmtree(temp_profile_dir, ignore_errors=True)
+    if SHARD_N > 1:
+        return None
+
+    # Encode the spooled frames (all shards must have finished).
+    missing = [st for st in range(total_commits) if not (spool_path(st).exists() and spool_path(st).stat().st_size > 0)]
+    if missing:
+        raise RuntimeError(f"video spool incomplete: {len(missing)} frames missing (first: {missing[:5]})")
+    OUTPUT_VIDEO_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if OUTPUT_VIDEO_PATH.exists():
+        OUTPUT_VIDEO_PATH.unlink()
+    in_fps = TARGET_FPS // max(1, FRAME_STRIDE) if FRAME_STRIDE > 1 else TARGET_FPS
+    ffmpeg_cmd = [
+        ffmpeg_exe, "-y",
+        "-framerate", str(in_fps),
+        "-i", str(SPOOL_DIR / "%05d.png"),
+        "-c:v", "libvpx-vp9",
+        "-b:v", "10M",
+        "-crf", "18",
+        "-deadline", "realtime",
+        "-cpu-used", "4",
+        "-pix_fmt", "yuv420p",
+        str(OUTPUT_VIDEO_PATH),
+    ]
+    enc = subprocess.run(ffmpeg_cmd, capture_output=True)
+    if enc.returncode != 0:
+        print(f"[FFMPEG ERROR] {enc.stderr.decode('utf-8', errors='ignore')}")
+    print("[*] Video encoded. Verifying output video...")
     return OUTPUT_VIDEO_PATH if OUTPUT_VIDEO_PATH.exists() else None
 
 
-async def record_cosmic_evolution(milestones_only: bool = False) -> Tuple[List[Dict], Path | None]:
+async def record_cosmic_evolution(milestones_only: bool = False, video_only: bool = False) -> Tuple[List[Dict], Path | None]:
     from playwright.async_api import async_playwright
 
     RECORDINGS_DIR.mkdir(parents=True, exist_ok=True)
@@ -998,14 +1255,17 @@ async def record_cosmic_evolution(milestones_only: bool = False) -> Tuple[List[D
             raw_video = await record_video_session(p)
 
     # Session 2: Independent fresh browser context for milestone stills capture
+    if video_only:
+        return [], raw_video
     async with async_playwright() as p:
         milestone_results = await capture_milestone_stills_session(p)
 
     return milestone_results, raw_video
 
 
-def finalize(results: List[Dict], raw: Path | None) -> None:
-    TELEMETRY_PATH.write_text(__import__("json").dumps(results, indent=2))
+def finalize(results: List[Dict], raw: Path | None, video_only: bool = False) -> None:
+    if not video_only:  # keep the milestone telemetry written by the stills run
+        TELEMETRY_PATH.write_text(__import__("json").dumps(results, indent=2))
     if raw and raw.exists():
         if raw != OUTPUT_VIDEO_PATH:
             if OUTPUT_VIDEO_PATH.exists():
@@ -1056,12 +1316,12 @@ def analyze_void_blowout(image_path: str | Path) -> float:
 
 
 # (x0, y0, x1, y1) of HUD chrome at 1920x1080: left telemetry panel, top banner, right overlay,
-# control card, phase-space inset.
+# bottom-left control card (docked in the left margin, below the telemetry panel), phase-space inset.
 HUD_OVERLAY_RECTS_1080P = (
     (0, 0, 345, 550),
     (520, 0, 1400, 60),
     (1690, 0, 1920, 260),
-    (320, 585, 800, 1080),
+    (0, 635, 345, 1080),
     (1410, 780, 1890, 1080),
 )
 
@@ -1218,6 +1478,7 @@ def verify_video_stills_match(video_path: Path, stills_dir: Path) -> bool:
         ("Milestone 06 (z=1.00)", 47.00, stills_dir / MILESTONE_PNG[5]),
         ("Milestone 07 (z=0.55)", 54.50, stills_dir / MILESTONE_PNG[6]),
         ("Milestone 08 (z=0.00)", 72.00, stills_dir / MILESTONE_PNG[7]),
+        ("Milestone 09 (z=-0.0142, t=14.0 Gyr)", 74.15, stills_dir / MILESTONE_PNG[8]),
     ]
     for label, t_sec, still_p in checks:
         if not still_p.exists():
@@ -1371,8 +1632,8 @@ def verify(milestones_only: bool = False) -> bool:
             if not passed_c:
                 ok = False
 
-        # Gate 6: Milestone 10 (z -> -0.999) - Multipole Asymmetry |a_40 / a_00| <= 5e-5
-        p10 = check_dir / MILESTONE_PNG[9]
+        # Gate 6: Milestone 11 (z -> -0.999) - Multipole Asymmetry |a_40 / a_00| <= 5e-5
+        p10 = check_dir / MILESTONE_PNG[10]
         if p10.exists():
             asym = analyze_multipole_asymmetry(p10)
             passed = asym <= 5.0e-5
@@ -1391,15 +1652,48 @@ def verify(milestones_only: bool = False) -> bool:
 
 
 def main() -> None:
-    milestones_only = "--milestones-only" in sys.argv
+    test_mode = ONLY_MILESTONE is not None or THROUGH_MILESTONE is not None
+    milestones_only = "--milestones-only" in sys.argv or test_mode
+    video_only = "--video-only" in sys.argv
+    if test_mode:
+        # Test mode: no purge, no video, no telemetry JSON, no repo writes.
+        if STILL_TEST_DIR is None:
+            sys.exit("--only-milestone / --through-milestone require --out DIR (test captures never touch the repo)")
+        srv = start_server()
+        try:
+            results, _ = asyncio.run(record_cosmic_evolution(milestones_only=True))
+        finally:
+            if srv is not None:
+                srv.shutdown()
+        (STILL_TEST_DIR / "telemetry.json").write_text(__import__("json").dumps(results, indent=2))
+        bad = [a for r in results for a in r["asserts"] if not a["pass"] and a.get("hard", True)]
+        print(f"[RECORDER] single-epoch test: {len(bad)} hard assertion failure(s)")
+        for a in bad:
+            print("   FAILED:", a["name"], a["detail"])
+        sys.exit(1 if bad else 0)
+    if SHARD_N > 1:
+        # Render-only worker: writes its share of video frames to the spool and exits (no purge, no encode).
+        from playwright.async_api import async_playwright
+
+        async def _shard_worker():
+            async with async_playwright() as p:
+                await record_video_session(p)
+
+        srv = start_server()
+        try:
+            asyncio.run(_shard_worker())
+        finally:
+            if srv is not None:
+                srv.shutdown()
+        sys.exit(0)
     if "--verify" in sys.argv:
         sys.exit(0 if verify(milestones_only) else 1)
     srv = start_server()
     failed = False
-    purge_stale_artifacts(milestones_only)
+    purge_stale_artifacts(milestones_only, video_only)
     try:
-        results, raw = asyncio.run(record_cosmic_evolution(milestones_only=milestones_only))
-        finalize(results, raw)
+        results, raw = asyncio.run(record_cosmic_evolution(milestones_only=milestones_only, video_only=video_only))
+        finalize(results, raw, video_only)
         hard_fails = [
             a for r in results for a in r["asserts"]
             if not a["pass"] and a.get("hard", True)

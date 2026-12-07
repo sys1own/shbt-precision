@@ -169,12 +169,17 @@ fn emit_stinespring_tether(pos_a: vec3<f32>, pos_b: vec3<f32>) {
 
 // PM channel: sample the comoving force gradient field and the
 // projected register density (alpha channel) at a supercomoving point.
+// The PM solve (pm_gravity.wgsl) stores grad Phi~ at mesh node i, which sits at position i/N and
+// therefore at texel centre (i + 1/2)/N: hardware trilinear filtering with Repeat addressing is
+// exactly the CIC interpolation used by the mass deposit (no self-force).
 fn pm_grad(x_tilde: vec3<f32>) -> vec3<f32> {
-    return textureSampleLevel(force_grid, force_sampler, fract(x_tilde), 0.0).xyz;
+    let half_texel = vec3<f32>(0.5 / cosmo.grid_size);
+    return textureSampleLevel(force_grid, force_sampler, fract(x_tilde) + half_texel, 0.0).xyz;
 }
 
 fn pm_rho(x_tilde: vec3<f32>) -> f32 {
-    return textureSampleLevel(force_grid, force_sampler, fract(x_tilde), 0.0).w;
+    let half_texel = vec3<f32>(0.5 / cosmo.grid_size);
+    return textureSampleLevel(force_grid, force_sampler, fract(x_tilde) + half_texel, 0.0).w;
 }
 
 // F_PM = -A(a) * grad Phi_tilde(x_tilde), where A(a) folds the boundary
@@ -237,7 +242,11 @@ fn compute_get_force(x_tilde: vec3<f32>, kappa_get: f32) -> vec3<f32> {
 
     let grad_ln_r = grad_ln_rho(x_tilde);
     let effective_coupling = -kappa_get + 2.0 * sigma_v_sq;
-    return effective_coupling * grad_ln_r * 0.01;
+    // Entropic transport is a nonlinear-regime floor: it must not alter the linear growth that the
+    // Tier-1 D_1(a) ODE fixes. The gate opens only once the evolved projected density leaves the
+    // linear regime (rho/rho_bar from 2, i.e. delta = 1, fully open at 4).
+    let nl_gate = smoothstep(2.0, 4.0, rho);
+    return nl_gate * effective_coupling * grad_ln_r * 0.01;
 }
 
 // Conservative P-PM baryon pressure force (shbt9 Thm 9.13):
@@ -338,14 +347,19 @@ fn compute_total_force(x_tilde: vec3<f32>, a_eval: f32, is_visible: bool, hydro_
     let a_c = cosmo.g_code * a_eval * drag;
     let cell_size = cosmo.box_size / f32(cosmo.grid_size);
     let frac_uvw = x_tilde * f32(cosmo.grid_size);
-    var total = compute_pm_force(x_tilde, a_c)
-        + compute_seed_force(x_tilde, a_c)
+    // Self-gravity (PM) is the Tier-1 channel: its coupling A(a) = (3/2) Omega_m a (1 - 10/33 f_load)
+    // is the *only* modification of linear growth, so it is not subject to the event-horizon screen.
+    let f_pm = compute_pm_force(x_tilde, a_c);
+    // Cosmological event-horizon causal screening: the emergent-seed, GET, incubation and
+    // pressure channels (SHBT additions beyond linear gravity) screen out as 1 - f_load.
+    let causal_screen = clamp(1.0 - cosmo.f_load, 0.0, 1.0);
+    var extra = compute_seed_force(x_tilde, a_c)
         + compute_get_force(x_tilde, cosmo.kappa_get)
         + interpolate_seed_potential_force(frac_uvw, u32(cosmo.grid_size), cell_size, a_eval);
     if (is_visible) {
-        total = total + hydro_gate * interpolate_pressure_force(frac_uvw, u32(cosmo.grid_size), cell_size, a_eval);
+        extra = extra + hydro_gate * interpolate_pressure_force(frac_uvw, u32(cosmo.grid_size), cell_size, a_eval);
     }
-    return total;
+    return f_pm + causal_screen * extra;
 }
 
 @compute @workgroup_size(256, 1, 1)
@@ -418,13 +432,41 @@ fn cs_advance_particles(@builtin(global_invocation_id) global_id: vec3<u32>) {
     // As the comoving event horizon contracts (1 - (10/33)*f_load), forces screen out.
     let causal_screen = clamp(1.0 - cosmo.f_load, 0.0, 1.0);
 
-    // Kick 1 (x_n, a_n)
+    // Kick 1 (x_n, a_n): the PM field in force_grid was solved from the positions at step start.
     let is_visible = p.channel == 0u;
-    p_tilde = p_tilde + cosmo.half_dtau * compute_total_force(x_tilde, cosmo.a, is_visible, hydro_gate) * causal_screen;
+    p_tilde = p_tilde + cosmo.half_dtau * compute_total_force(x_tilde, cosmo.a, is_visible, hydro_gate) ;
     // Drift
     x_tilde = fract(x_tilde + vec3<f32>(1.0) + cosmo.dtau * p_tilde);
+    // Write the half-kicked, drifted state; cs_advance_kick2 closes the step after the PM field has
+    // been re-solved from the drifted positions (true KDK: both kicks see the field at their own x).
+    p.velocity = p_tilde;
+    p.position = x_tilde * cosmo.box_size;
+    particles[idx] = p;
+}
+
+@compute @workgroup_size(256, 1, 1)
+fn cs_advance_kick2(@builtin(global_invocation_id) global_id: vec3<u32>) {
+    let idx = global_id.x;
+    if (idx >= cosmo.num_particles) {
+        return;
+    }
+    var p = particles[idx];
+    let z_current = (1.0 / cosmo.a) - 1.0;
+    if (cosmo.f_load >= 0.9999 || z_current <= -0.998) {
+        p.velocity = vec3<f32>(0.0);
+        particles[idx] = p;
+        return;
+    }
+    let n_limit = cardy_limit_norm(z_current);
+    var hydro_gate = 1.0;
+    if (p.pad.x > 0.0 && n_limit > 1.0e-6) {
+        hydro_gate = smoothstep(0.35 * ETA_D, ETA_D, p.pad.x / n_limit);
+    }
+    let is_visible = p.channel == 0u;
+    var x_tilde = fract(p.position / cosmo.box_size);
+    var p_tilde = p.velocity;
     // Kick 2 (x_{n+1}, a_{n+1})
-    p_tilde = p_tilde + cosmo.half_dtau * compute_total_force(x_tilde, cosmo.a_next, is_visible, hydro_gate) * causal_screen;
+    p_tilde = p_tilde + cosmo.half_dtau * compute_total_force(x_tilde, cosmo.a_next, is_visible, hydro_gate);
 
     // Numerical bound: cap the supercomoving momentum so a single
     // soft-kernel fluctuation cannot send the particle to NaN (register
@@ -459,10 +501,10 @@ fn cs_advance_particles(@builtin(global_invocation_id) global_id: vec3<u32>) {
     // billboard stretch (gamma ~ grad of the sampled force magnitude).
     let eps = 1.0 / cosmo.grid_size;
     let uvw = x_tilde;
-    let fx1 = textureSampleLevel(force_grid, force_sampler, uvw + vec3<f32>(eps, 0.0, 0.0), 0.0).x;
-    let fx0 = textureSampleLevel(force_grid, force_sampler, uvw - vec3<f32>(eps, 0.0, 0.0), 0.0).x;
-    let fy1 = textureSampleLevel(force_grid, force_sampler, uvw + vec3<f32>(0.0, eps, 0.0), 0.0).y;
-    let fy0 = textureSampleLevel(force_grid, force_sampler, uvw - vec3<f32>(0.0, eps, 0.0), 0.0).y;
+    let fx1 = pm_grad(uvw + vec3<f32>(eps, 0.0, 0.0)).x;
+    let fx0 = pm_grad(uvw - vec3<f32>(eps, 0.0, 0.0)).x;
+    let fy1 = pm_grad(uvw + vec3<f32>(0.0, eps, 0.0)).y;
+    let fy0 = pm_grad(uvw - vec3<f32>(0.0, eps, 0.0)).y;
     p.shear = vec4<f32>(fx1 - fx0, fy1 - fy0, length(pm_grad(uvw)), 0.0);
 
     particles[idx] = p;

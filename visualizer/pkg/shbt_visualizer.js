@@ -263,7 +263,7 @@ function handleError(f, args) {
         wasm.__wbindgen_exn_store(addHeapObject(e));
     }
 }
-function __wbg_adapter_438(arg0, arg1, arg2, arg3) {
+function __wbg_adapter_440(arg0, arg1, arg2, arg3) {
     wasm.wasm_bindgen_4aee28936a69dba3___convert__closures__invoke2_mut___wasm_bindgen_4aee28936a69dba3___JsValue__wasm_bindgen_4aee28936a69dba3___JsValue_____(arg0, arg1, addHeapObject(arg2), addHeapObject(arg3));
 }
 
@@ -331,6 +331,20 @@ export class ShbtWebGpuEngine {
         const ptr0 = passStringToWasm0(canvas_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.shbtwebgpuengine_create(ptr0, len0);
+        return takeObject(ret);
+    }
+    /**
+    * Physical, render-free KDK advance from redshift `z_from` to `z_target` in a single step
+    * (Delta tau = Delta a / (a_half^3 E(a_half)), Delta a = a(z_target) - a(current)).
+    * The epoch is pinned at `z_target` afterwards (timeline paused), so subsequent render
+    * frames have Delta a = 0 and leave every particle untouched. Callers keep
+    * Delta ln a <= ~0.04 per call so the symplectic step stays inside the validated regime.
+    * @param {number} z_from
+    * @param {number} z_target
+    * @returns {Promise<void>}
+    */
+    advance_physical(z_from, z_target) {
+        const ret = wasm.shbtwebgpuengine_advance_physical(this.__wbg_ptr, z_from, z_target);
         return takeObject(ret);
     }
     /**
@@ -742,6 +756,13 @@ export class ShbtWebGpuEngine {
     */
     set_speed(speed) {
         wasm.shbtwebgpuengine_set_speed(this.__wbg_ptr, speed);
+    }
+    /**
+    * Enable / disable gravity-only validation mode (PM only).
+    * @param {boolean} on
+    */
+    set_pm_only(on) {
+        wasm.shbtwebgpuengine_set_pm_only(this.__wbg_ptr, on);
     }
     /**
     * @returns {number}
@@ -1204,12 +1225,12 @@ function __wbg_get_imports() {
     imports.wbg.__wbindgen_object_drop_ref = function(arg0) {
         takeObject(arg0);
     };
-    imports.wbg.__wbg_shbtwebgpuengine_new = function(arg0) {
-        const ret = ShbtWebGpuEngine.__wrap(arg0);
-        return addHeapObject(ret);
-    };
     imports.wbg.__wbindgen_object_clone_ref = function(arg0) {
         const ret = getObject(arg0);
+        return addHeapObject(ret);
+    };
+    imports.wbg.__wbg_shbtwebgpuengine_new = function(arg0) {
+        const ret = ShbtWebGpuEngine.__wrap(arg0);
         return addHeapObject(ret);
     };
     imports.wbg.__wbg_new_abda76e883ba8a5f = function() {
@@ -1901,7 +1922,7 @@ function __wbg_get_imports() {
                 const a = state0.a;
                 state0.a = 0;
                 try {
-                    return __wbg_adapter_438(a, state0.b, arg0, arg1);
+                    return __wbg_adapter_440(a, state0.b, arg0, arg1);
                 } finally {
                     state0.a = a;
                 }
@@ -1976,12 +1997,12 @@ function __wbg_get_imports() {
         getInt32Memory0()[arg0 / 4 + 1] = len1;
         getInt32Memory0()[arg0 / 4 + 0] = ptr1;
     };
-    imports.wbg.__wbindgen_closure_wrapper989 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 271, __wbg_adapter_26);
+    imports.wbg.__wbindgen_closure_wrapper998 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 275, __wbg_adapter_26);
         return addHeapObject(ret);
     };
-    imports.wbg.__wbindgen_closure_wrapper1275 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 277, __wbg_adapter_29);
+    imports.wbg.__wbindgen_closure_wrapper1284 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 281, __wbg_adapter_29);
         return addHeapObject(ret);
     };
 

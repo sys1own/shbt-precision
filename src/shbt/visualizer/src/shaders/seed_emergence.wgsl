@@ -71,7 +71,7 @@ struct SimulationParameters {
     grid_dim: u32,             // Uniform grid resolution (32u)
     particle_count: u32,       // Total active particles
     box_size: f32,             // Comoving box length (Mpc)
-    delta_t: f32,              // Integration timestep (Myr)
+    delta_t: f32,              // Physical cosmic-time increment of this KDK step (Myr); 0 => no-op
     redshift: f32,             // Current cosmological redshift z
     f_load: f32,               // Boundary screen loading fraction f_load(z)
     gamma_geom: f32,           // gamma_S: modular restoration rate |dw_vis/dz|
@@ -82,11 +82,13 @@ struct SimulationParameters {
     fixed_point_scale: f32,    // Fixed-point scaling factor (2^16 = 65536)
     // Repurposed slots (16-byte aligned layout preserved, 80B):
     attempt_freq: f32,         // A_0: instanton nucleation attempt rate
-    frame_seed: f32,           // Per-frame decorrelation seed for pcg_hash
+    frame_seed: f32,           // 24-bit hash of the epoch (scale-factor bits): decorrelates the tunnelling draw
     mean_density: f32,         // Mean CIC cell mass (grav units)
     r_filter_cells: f32,       // R_filter/dx, clamped to [1,4] (shbt9)
     percolation_scale: f32,    // Sandbox percolation-threshold scale (0.5-2)
-    _pad2: vec2<f32>,          // x: incubation diffusion_coeff, y: seed core_radius
+    diffusion_coeff: f32,      // incubation Laplacian diffusion coefficient (cell units)
+    core_radius: f32,          // seed-core regularization radius (grid cells)
+    relax_weight: f32,         // w = 1 - exp(-dt_phys / tau_relax): accretion relaxation per step
 };
 
 struct Particle {
@@ -122,6 +124,7 @@ struct TrackingState {
 // capacity of this frame's pool; the population itself scales with the
 // overflow distribution, not with a preset constant.
 const SEED_POOL_CAP: u32 = 1024u;
+const CELL_COUNT: u32 = 32768u;
 
 // Bind Group 0: Simulation Constants and Spatial Meshes
 @group(0) @binding(0) var<uniform> params: SimulationParameters;
@@ -130,7 +133,10 @@ const SEED_POOL_CAP: u32 = 1024u;
 
 // Bind Group 1: Detection State and Tracking Buffers (GlobalSeedBuffer pool)
 @group(1) @binding(0) var<storage, read_write> tracking_state: TrackingState;
-@group(1) @binding(1) var<storage, read_write> seed_candidates: array<SeedDefectRecord, 1024>;
+// One record per grid cell (CELL_COUNT = 32^3): detection writes candidate[cell_idx]; the serial
+// in-order pass `cs_compact_candidates` then packs the flagged cells to the front of the same array,
+// so the candidate order is the cell order, independent of thread scheduling.
+@group(1) @binding(1) var<storage, read_write> seed_candidates: array<SeedDefectRecord, 32768>;
 @group(1) @binding(2) var<storage, read> prev_seeds: array<SeedDefectRecord, 1024>;
 @group(1) @binding(3) var<storage, read_write> active_seeds: array<SeedDefectRecord, 1024>;
 @group(1) @binding(4) var<storage, read_write> smoothed_overflow: array<f32>;
@@ -332,6 +338,8 @@ fn cs_detect_condensation(@builtin(global_invocation_id) id: vec3<u32>) {
     }
 
     let cell_idx = get_linear_index(id.x, id.y, id.z);
+    // Every cell owns its candidate slot: clear the live flag first, set it only for NMS maxima.
+    seed_candidates[cell_idx].position.w = 0.0;
     let raw_val = f32(atomicLoad(&grid_density[cell_idx])) / params.fixed_point_scale;
     let mean_raw = params.mean_density;
     let n_local = raw_val / max(mean_raw, 1e-5);
@@ -426,9 +434,7 @@ fn cs_detect_condensation(@builtin(global_invocation_id) id: vec3<u32>) {
 
     let centroid = weighted_pos / max(sum_overflow, 1e-6);
     let wrapped_centroid = (centroid + vec3<f32>(params.box_size)) % vec3<f32>(params.box_size);
-    let candidate_slot = atomicAdd(&tracking_state.candidate_count, 1u);
-
-    if (candidate_slot < SEED_POOL_CAP) {
+    {
         // Quintic condensation mollifier (Thm 9.14): nucleated mass is
         // C^2-smoothed through the z in [18, 30] window so defects grow
         // continuously rather than popping at the instanton draw.
@@ -436,9 +442,33 @@ fn cs_detect_condensation(@builtin(global_invocation_id) id: vec3<u32>) {
         let m_seed = sum_overflow * params.alpha_mass * psi_nuc;
         let p_debt = m_seed * params.landauer_rate;
 
-        seed_candidates[candidate_slot].position = vec4<f32>(wrapped_centroid, 1.0);
-        seed_candidates[candidate_slot].dynamics = vec4<f32>(m_seed, 0.0, p_debt, f32(candidate_slot));
+        seed_candidates[cell_idx].position = vec4<f32>(wrapped_centroid, 1.0);
+        seed_candidates[cell_idx].dynamics = vec4<f32>(m_seed, 0.0, p_debt, 0.0);
     }
+}
+
+// ----------------------------------------------------------------------------
+// PASS 2b: deterministic candidate compaction (serial, cell order)
+// ----------------------------------------------------------------------------
+// Packs the flagged cells to the front of `seed_candidates` in ascending cell index (z, y, x
+// order). j <= i always holds, so the in-place stream compaction never overwrites an unread
+// record. Truncation at SEED_POOL_CAP (never reached by the 4-cell NMS exclusion, which admits at
+// most ~260 maxima in a 32^3 mesh) is therefore also a deterministic prefix of the cell order.
+@compute @workgroup_size(1)
+fn cs_compact_candidates() {
+    var j = 0u;
+    for (var i = 0u; i < CELL_COUNT; i = i + 1u) {
+        if (seed_candidates[i].position.w > 0.5) {
+            let rec = seed_candidates[i];
+            seed_candidates[j].position = rec.position;
+            seed_candidates[j].dynamics = vec4<f32>(rec.dynamics.xyz, f32(j));
+            j = j + 1u;
+            if (j >= SEED_POOL_CAP) {
+                break;
+            }
+        }
+    }
+    atomicStore(&tracking_state.candidate_count, j);
 }
 
 // ----------------------------------------------------------------------------
@@ -530,7 +560,7 @@ fn solve_seed_potential(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     let idx = get_linear_index(id.x, id.y, id.z);
     let m_seed = seed_mass_grid[idx];
-    let core_radius = max(params._pad2.y, 1.0e-3);
+    let core_radius = max(params.core_radius, 1.0e-3);
     seed_potential_grid[idx] = -4.0 * 3.14159265359 * SEED_POT_GAIN * m_seed
         / (core_radius + 0.001);
 }
@@ -538,63 +568,82 @@ fn solve_seed_potential(@builtin(global_invocation_id) id: vec3<u32>) {
 // ----------------------------------------------------------------------------
 // PASS 3: Temporal Continuity & Inter-Frame Seed Tracking Kernel
 // ----------------------------------------------------------------------------
+// Phase A: nearest previous defect (minimum image) per candidate. The result is parked in the
+// candidate record (dynamics.y = matched prev slot or -1, dynamics.z = distance) for phase B.
 @compute @workgroup_size(64, 1, 1)
 fn cs_temporal_tracking(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let cand_idx = global_id.x;
     let total_candidates = min(atomicLoad(&tracking_state.candidate_count), SEED_POOL_CAP);
-
     if (cand_idx >= total_candidates) {
         return;
     }
-
-    let cand = seed_candidates[cand_idx];
-    let cand_pos = cand.position.xyz;
-    let cand_mass = cand.dynamics.x;
-
-    var matched_id: f32 = -1.0;
-    var matched_prev: u32 = 0xFFFFFFFFu;
+    let cand_pos = seed_candidates[cand_idx].position.xyz;
+    var matched_prev: f32 = -1.0;
     var min_dist: f32 = params.track_radius;
-    var prev_mass: f32 = 0.0;
-
-    // Minimum image distance matching against the previous frame pool.
     for (var i = 0u; i < SEED_POOL_CAP; i = i + 1u) {
         let prev = prev_seeds[i];
         if (prev.position.w > 0.5) {
             var diff = abs(cand_pos - prev.position.xyz);
             diff = min(diff, vec3<f32>(params.box_size) - diff);
             let dist = length(diff);
-
             if (dist < min_dist) {
                 min_dist = dist;
-                matched_id = prev.dynamics.w;
-                prev_mass = prev.dynamics.x;
-                matched_prev = i;
+                matched_prev = f32(i);
             }
         }
     }
+    seed_candidates[cand_idx].dynamics.y = matched_prev;
+    seed_candidates[cand_idx].dynamics.z = min_dist;
+}
 
-    if (matched_id < 0.0) {
-        matched_id = f32(cand_idx + 100u);
-        prev_mass = cand_mass;
-    } else {
-        // Stage-B lifecycle claim (shbt13): mark the consumed prev entry
-        // so the carry pass does not re-inject it.
-        atomicStore(&tracking_state.prev_claimed[matched_prev], 1u);
+// Phase B: one-to-one assignment. A previous defect is inherited by exactly one candidate (the
+// nearest, ties -> lowest cell-ordered index); other candidates that detect the same basin are
+// redundant detections and are dropped, so a defect's mass is never double counted. Candidates
+// with no previous defect inside the tracking radius become new defects.
+@compute @workgroup_size(64, 1, 1)
+fn cs_track_resolve(@builtin(global_invocation_id) global_id: vec3<u32>) {
+    let cand_idx = global_id.x;
+    let total_candidates = min(atomicLoad(&tracking_state.candidate_count), SEED_POOL_CAP);
+    if (cand_idx >= total_candidates) {
+        return;
+    }
+    let cand = seed_candidates[cand_idx];
+    let cand_pos = cand.position.xyz;
+    let cand_mass = cand.dynamics.x;
+    let mp = cand.dynamics.y;
+    let my_dist = cand.dynamics.z;
+
+    var matched_id: f32 = f32(cand_idx + 100u);
+    var prev_mass: f32 = cand_mass;
+    if (mp >= 0.0) {
+        for (var j = 0u; j < total_candidates; j = j + 1u) {
+            if (j != cand_idx && seed_candidates[j].dynamics.y == mp) {
+                let dj = seed_candidates[j].dynamics.z;
+                if (dj < my_dist || (dj == my_dist && j < cand_idx)) {
+                    // redundant detection of an already inherited defect: dead slot
+                    active_seeds[cand_idx].position = vec4<f32>(cand_pos, 0.0);
+                    active_seeds[cand_idx].dynamics = vec4<f32>(0.0);
+                    return;
+                }
+            }
+        }
+        let pi = u32(mp);
+        matched_id = prev_seeds[pi].dynamics.w;
+        prev_mass = prev_seeds[pi].dynamics.x;
+        atomicStore(&tracking_state.prev_claimed[pi], 1u);
     }
 
-    let active_slot = atomicAdd(&tracking_state.active_seed_count, 1u);
-    if (active_slot < SEED_POOL_CAP) {
-        // Accretion carry-over: a persistent defect banks a steady fraction
-        // of its basin overflow each frame (linear accretion onto the
-        // condensed register), so total defect mass grows monotonically
-        // while the seed survives.
-        let accreted_mass = prev_mass + cand_mass * NMS_PREFACTOR;
-        let m_dot = (accreted_mass - prev_mass) / max(params.delta_t, 1e-4);
-        let p_debt = accreted_mass * params.landauer_rate;
+    // Accretion carry-over: a persistent defect relaxes toward its basin content at the
+    // Delta t-weighted rate w = 1 - exp(-dt_phys / tau_relax) (host-computed from the cosmic
+    // clock). The mass is monotone (it only banks), is a pure function of the evolved state
+    // and Delta t, and Delta t = 0 leaves it exactly unchanged.
+    let accreted_mass = prev_mass + max(cand_mass - prev_mass, 0.0) * params.relax_weight;
+    let m_dot = (accreted_mass - prev_mass) / max(params.delta_t, 1.0e-6);
+    let p_debt = accreted_mass * params.landauer_rate;
 
-        active_seeds[active_slot].position = vec4<f32>(cand_pos, 1.0);
-        active_seeds[active_slot].dynamics = vec4<f32>(accreted_mass, m_dot, p_debt, matched_id);
-    }
+    // output slot == candidate index (cell order): scheduling independent
+    active_seeds[cand_idx].position = vec4<f32>(cand_pos, 1.0);
+    active_seeds[cand_idx].dynamics = vec4<f32>(accreted_mass, m_dot, p_debt, matched_id);
 }
 
 // ----------------------------------------------------------------------------
@@ -617,7 +666,14 @@ fn cs_seed_carry(@builtin(global_invocation_id) global_id: vec3<u32>) {
     if (atomicLoad(&tracking_state.prev_claimed[i]) != 0u) {
         return;
     }
-    let slot = atomicAdd(&tracking_state.active_seed_count, 1u);
+    // slot = (#candidates) + (rank among unclaimed prev entries in prev-index order)
+    var rank = 0u;
+    for (var k = 0u; k < i; k = k + 1u) {
+        if (prev_seeds[k].position.w > 0.5 && atomicLoad(&tracking_state.prev_claimed[k]) == 0u) {
+            rank = rank + 1u;
+        }
+    }
+    let slot = min(atomicLoad(&tracking_state.candidate_count), SEED_POOL_CAP) + rank;
     if (slot < SEED_POOL_CAP) {
         active_seeds[slot] = prev;
     }
@@ -638,7 +694,14 @@ const MERGE_RADIUS_CELLS: f32 = 1.398249068038;
 fn cs_seed_merge() {
     let cell_size = params.box_size / f32(params.grid_dim);
     let r2 = (MERGE_RADIUS_CELLS * cell_size) * (MERGE_RADIUS_CELLS * cell_size);
-    let n = min(atomicLoad(&tracking_state.active_seed_count), SEED_POOL_CAP);
+    // Active population = fresh candidates + unclaimed carried defects (deterministic count).
+    var n = min(atomicLoad(&tracking_state.candidate_count), SEED_POOL_CAP);
+    for (var k = 0u; k < SEED_POOL_CAP; k = k + 1u) {
+        if (prev_seeds[k].position.w > 0.5 && atomicLoad(&tracking_state.prev_claimed[k]) == 0u) {
+            n = min(n + 1u, SEED_POOL_CAP);
+        }
+    }
+    atomicStore(&tracking_state.active_seed_count, n);
     for (var i = 0u; i < n; i = i + 1u) {
         if (active_seeds[i].position.w < 0.5) {
             continue;

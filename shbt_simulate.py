@@ -422,6 +422,49 @@ def compute_2lpt_displacements(
     return grid.compute_2lpt_displacements()
 
 
+def _e_growth(a: float) -> float:
+    """Expansion rate E(a) = H/H0 of the Tier-1 growth ODE (flat LCDM, Omega_m = 0.315)."""
+    return float(np.sqrt(0.315 / a**3 + 0.685))
+
+
+def tier1_2lpt_initial_conditions(n_particles_1d: int = 64, z_init: float = 100.0) -> dict:
+    """Tier-1 calibrated 2LPT initial conditions for the Tier-2 particle-mesh engine.
+
+    * Linear field: ModularWeilICGenerator (deterministic SO(3) Weil phases, Hermitian Gaussian
+      field with P(k) = HolographicMetrology.power_spectrum_lin, Delta^2(k_1) normalised on the
+      realised fundamental modes, k_1 = 2 pi / 222.5502 Mpc).
+    * Displacement: x = q + D_1(z_init) psi_1 + D_2(z_init) psi_2 with the SHBT-loaded 2LPT growth
+      factors (precision_cosmology.solve_shbt_2lpt_growth_factors).
+    * Momentum: the Martel-Shapiro supercomoving canonical momentum p~ = d x~ / d tau, with
+      x~ = x / L_box and d tau = H_0 dt / a^2, i.e. p~ = a^2 E(a) [f_1 D_1 psi_1 + f_2 D_2 psi_2] / L_box
+      (growing-mode velocity; positive sign for the displacement convention psi = i k delta / k^2).
+
+    Returns box-fraction positions, supercomoving momenta and diagnostics (all float64).
+    """
+    n = n_particles_1d
+    gen = ModularWeilICGenerator(grid_size=n, z_init=z_init)
+    res = gen.compute_2lpt_displacements()
+    l_box = gen.l_box
+    growth = solve_shbt_2lpt_growth_factors(z_init)
+    a_init = 1.0 / (1.0 + z_init)
+    e_init = _e_growth(a_init)
+    psi1 = res["psi1"]
+    psi2 = res["psi2"]
+    disp = (growth.d1 * psi1 + growth.d2 * psi2) / l_box
+    mom = a_init**2 * e_init * (growth.f1 * growth.d1 * psi1 + growth.f2 * growth.d2 * psi2) / l_box
+    q = np.indices((n, n, n)).reshape(3, -1).T / n
+    pos = np.mod(q + disp.reshape(-1, 3), 1.0)
+    return {
+        "q": q,
+        "pos": pos,
+        "mom": mom.reshape(-1, 3),
+        "l_box_mpc": l_box,
+        "growth": growth,
+        "generator": gen,
+        "result": res,
+    }
+
+
 def generate_2lpt_particles(
     n_particles_1d: int = 64,
     l_box: float = 222.5502,
@@ -429,111 +472,32 @@ def generate_2lpt_particles(
     seed: int = 42,
     **kwargs
 ):
+    """Particle records (x, y, z, mass, p~x, p~y, p~z, pad) in box-fraction / supercomoving units.
+
+    The previous revision fed the *primordial curvature* amplitude A_s (no transfer function, no
+    Delta^2(k_1) normalisation, k^-3 shape) into the displacement field, which left the lattice
+    unperturbed to ~3e-5 Mpc/h and the velocities at ~5e-9: all large-scale structure was then
+    manufactured by the engine's other force channels instead of by the Tier-1 spectrum.
+    """
+    ic = tier1_2lpt_initial_conditions(n_particles_1d, z_init)
     n = n_particles_1d
     total_p = n**3
-    dx = l_box / n
-    k1 = 2.0 * np.pi / l_box
-
-    phases = generate_weil_modular_phases_grid(n, l_box, seed)
-
-    kx = 2.0 * np.pi * np.fft.fftfreq(n, d=dx)
-    ky = 2.0 * np.pi * np.fft.fftfreq(n, d=dx)
-    kz = 2.0 * np.pi * np.fft.fftfreq(n, d=dx)
-    KX, KY, KZ = np.meshgrid(kx, ky, kz, indexing='ij')
-    K_sq = KX**2 + KY**2 + KZ**2
-    K_sq[0, 0, 0] = 1.0
-
-    A_s = 2.1e-9
-    k_pivot = 0.05
-    n_s = 0.9665
-    P_k = A_s * (np.sqrt(K_sq) / k_pivot)**(n_s - 1.0) / (K_sq * np.sqrt(K_sq))
-    P_k[0, 0, 0] = 0.0
-
-    amplitude = np.sqrt(P_k * (l_box**3))
-    delta_k = amplitude * np.exp(1j * phases)
-    delta_k[0, 0, 0] = 0.0
-
-    # Enforce fundamental mode dipole cancellation
-    freq_grid = np.fft.fftfreq(n) * n
-    for ix in range(n):
-        nx = int(freq_grid[ix])
-        for iy in range(n):
-            ny = int(freq_grid[iy])
-            for iz in range(n):
-                nz = int(freq_grid[iz])
-                if abs(nx) <= 1 and abs(ny) <= 1 and abs(nz) <= 1:
-                    delta_k[ix, iy, iz] = 0.0 + 0.0j
-
-    phi1_k = delta_k / K_sq
-    phi1_k[0, 0, 0] = 0.0
-
-    psi1_x = np.real(np.fft.ifftn(-1j * KX * phi1_k))
-    psi1_y = np.real(np.fft.ifftn(-1j * KY * phi1_k))
-    psi1_z = np.real(np.fft.ifftn(-1j * KZ * phi1_k))
-
-    phi1_xx = np.real(np.fft.ifftn(-KX * KX * phi1_k))
-    phi1_yy = np.real(np.fft.ifftn(-KY * KY * phi1_k))
-    phi1_zz = np.real(np.fft.ifftn(-KZ * KZ * phi1_k))
-    phi1_xy = np.real(np.fft.ifftn(-KX * KY * phi1_k))
-    phi1_yz = np.real(np.fft.ifftn(-KY * KZ * phi1_k))
-    phi1_zx = np.real(np.fft.ifftn(-KZ * KX * phi1_k))
-
-    delta2 = (phi1_xx * phi1_yy + phi1_yy * phi1_zz + phi1_zz * phi1_xx
-              - phi1_xy**2 - phi1_yz**2 - phi1_zx**2)
-
-    delta2_k = np.fft.fftn(delta2)
-    delta2_k[0, 0, 0] = 0.0
-    phi2_k = delta2_k / K_sq
-    phi2_k[0, 0, 0] = 0.0
-
-    psi2_x = np.real(np.fft.ifftn(-1j * KX * phi2_k))
-    psi2_y = np.real(np.fft.ifftn(-1j * KY * phi2_k))
-    psi2_z = np.real(np.fft.ifftn(-1j * KZ * phi2_k))
-
-    a_init = 1.0 / (1.0 + z_init)
-    growth = solve_shbt_2lpt_growth_factors(z_init)
-    d1 = growth.d1
-    d2 = growth.d2
-    f1 = growth.f1
-    f2 = growth.f2
-    h_init = 0.6740058 * np.sqrt(0.315 / (a_init**3) + 0.685)
-
-    coords_1d = np.linspace(0.0, 1.0, n, endpoint=False)
-    QX, QY, QZ = np.meshgrid(coords_1d, coords_1d, coords_1d, indexing='ij')
-
-    disp_x = (d1 * psi1_x + d2 * psi2_x) / l_box
-    disp_y = (d1 * psi1_y + d2 * psi2_y) / l_box
-    disp_z = (d1 * psi1_z + d2 * psi2_z) / l_box
-
-    posX = (QX + disp_x) % 1.0
-    posY = (QY + disp_y) % 1.0
-    posZ = (QZ + disp_z) % 1.0
-
-    left_mass = float(np.mean(posX < 0.5))
-    right_mass = float(np.mean(posX >= 0.5))
+    pos = ic["pos"]
+    mom = ic["mom"]
+    # Lattice planes sit exactly on x = 0 and x = 1/2, so a sharp split flips whole planes for
+    # sub-cell displacements; evaluate the left/right census on the half-cell-centred lattice.
+    x_c = np.mod(pos[:, 0] + 0.5 / n, 1.0)
+    left_mass = float(np.mean(x_c < 0.5))
+    right_mass = float(np.mean(x_c >= 0.5))
     parity_imbalance = abs(right_mass - left_mass)
     print(f"[SHBT] Mass Parity: Left={left_mass:.6f}, Right={right_mass:.6f}, Imbalance={parity_imbalance:.6e}")
     assert parity_imbalance < 0.01, f"Initial mass parity violation: {parity_imbalance:.4f} >= 0.01"
-
-    vel_fac1 = -a_init**2 * h_init * d1 * f1 / l_box
-    vel_fac2 = -a_init**2 * h_init * d2 * f2 / l_box
-
-    velX = vel_fac1 * psi1_x + vel_fac2 * psi2_x
-    velY = vel_fac1 * psi1_y + vel_fac2 * psi2_y
-    velZ = vel_fac1 * psi1_z + vel_fac2 * psi2_z
-
     mass_val = 1.0 / total_p
-    pad_val = 0.0
-
-    particles = []
-    for i in range(n):
-        for j in range(n):
-            for k in range(n):
-                particles.append((
-                    float(posX[i, j, k]), float(posY[i, j, k]), float(posZ[i, j, k]), float(mass_val),
-                    float(velX[i, j, k]), float(velY[i, j, k]), float(velZ[i, j, k]), float(pad_val)
-                ))
-    return particles
+    return [
+        (float(pos[i, 0]), float(pos[i, 1]), float(pos[i, 2]), float(mass_val),
+         float(mom[i, 0]), float(mom[i, 1]), float(mom[i, 2]), 0.0)
+        for i in range(total_p)
+    ]
 
 
 def serialize_particles_binary(particles, filepath: str):
@@ -700,14 +664,6 @@ def generate_2lpt_initial_conditions(
     velocities = vel_fac1 * psi1 + vel_fac2 * psi2
 
     return displacements, velocities
-
-
-def export_2lpt_binary(filename: str = 'particles_init_z100.bin', n_grid: int = 64, z_init: float = 30.0) -> str:
-    """Exports precomputed 2LPT initial conditions binary buffer to disk."""
-    data = generate_2lpt_particles(n_grid=n_grid, z_init=z_init)
-    with open(filename, 'wb') as f:
-        f.write(data)
-    return filename
 
 
 def generate_weil_modular_phases(k_grid: np.ndarray) -> np.ndarray:
