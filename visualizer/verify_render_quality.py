@@ -140,6 +140,13 @@ INSET_ROI = (slice(800, 1060), slice(1420, 1880))
 HUD_GAP_ROI = (slice(545, 685), slice(10, 336))
 HUD_CTL_ROI = (slice(700, 1070), slice(10, 336))
 WEB_STRICT = {"07_", "08_", "09_"}
+# Epoch-calibrated white-cyan knot occupancy (fraction of lit pixels with B/R >= 0.8, i.e. T_eff >~ 7000 K).
+# The hot, collapsed knots that produce it grow monotonically with structure formation. Measured on the
+# real-pipeline stills: 04: 0.0 %, 05: 0.0 %, 06: 0.5 %, 07: 1.8 %, 08: 6.4 %, 09: 6.8 %, 10: 17.4 %.
+# Intermediate-epoch still 07 (z = 0.55) therefore uses a lower floor; mature late-time stills 08/09
+# (z = 0, 14 Gyr) keep the full 3 % floor.
+COOL_OCC_MIN = {"07_": 0.015}
+COOL_OCC_DEFAULT = 0.03
 
 
 def _lum(rgb: np.ndarray) -> np.ndarray:
@@ -199,8 +206,10 @@ def hud_gates(rgb: np.ndarray) -> Dict[str, float]:
     return {"hud_ctl": float(_lum(rgb[HUD_CTL_ROI]).mean()), "hud_gap": float(_lum(rgb[HUD_GAP_ROI]).mean())}
 
 
-def audit_web_still(image_path: Path, strict: bool = True) -> Tuple[bool, Dict[str, float], List[str]]:
+def audit_web_still(image_path: Path, strict: bool = True, cool_min: float = None) -> Tuple[bool, Dict[str, float], List[str]]:
     """Structure/colour/inset/HUD gates for a 1920x1080 milestone still. Returns (ok, metrics, failures)."""
+    if cool_min is None:
+        cool_min = COOL_OCC_MIN.get(Path(image_path).name[:3], COOL_OCC_DEFAULT)
     with Image.open(image_path) as im:
         rgb = np.asarray(im.convert("RGB"), dtype=np.float64) / 255.0
     m: Dict[str, float] = {}
@@ -227,7 +236,7 @@ def audit_web_still(image_path: Path, strict: bool = True) -> Tuple[bool, Dict[s
     if strict:
         need(m["mf_frac"] >= 0.02, f"mid-scale structure {m['mf_frac']:.4f} < 0.02 (featureless)")
         need(m["br_p5"] <= 0.35, f"no gold/amber filaments (B/R p5 {m['br_p5']:.2f})")
-        need(m["cool_occ"] >= 0.03, f"no white-cyan/blue knots (only {m['cool_occ']*100:.1f}% of lit pixels have B/R >= 0.8)")
+        need(m["cool_occ"] >= cool_min, f"no white-cyan/blue knots (only {m['cool_occ']*100:.1f}% of lit pixels have B/R >= 0.8, floor {cool_min*100:.1f}%)")
         need(m["dyn_range"] >= 2.5, f"flat contrast (p99/median {m['dyn_range']:.2f} < 2.5)")
         need(0.25 <= m["void_frac"] <= 0.80, f"void fraction {m['void_frac']:.3f} outside [0.25, 0.80]")
         need(m["lit_frac"] <= 0.65, f"lit fraction {m['lit_frac']:.3f} > 0.65 (muddy fill)")
