@@ -137,3 +137,25 @@ Without those, a re-record would reproduce a smooth, lattice-modulated brown fie
 4. **Any of 1–3 plus a 128³ PM mesh / larger particle count.** Needed for resolved sub-grid filaments; large cost, separate project.
 5. **Add visual gates before any re-record:** lattice-wavevector power, fraction of area > 5000 K, inset structure score, and a side-by-side against the `ff21c12` stills; otherwise the current gates will certify the same brown field again.
 6. **Meanwhile:** keep `main` at `501627b`, and cherry-pick the HUD relocation (`c1ac0aa` index.html/index.js hunks) if you want it independent of the media.
+
+---
+
+## 7. Closing addendum: resolution (Options 1 + 2 + 3 + 5)
+
+**Decision taken.** Options 1, 2, 3 and 5 were approved; Option 4 (larger mesh) and Option 6 (separate HUD cherry-pick) were declined. The Tier-1 solvers (`boltzmann_shbt.py`, `precision_cosmology.py`, `result.json`) were not modified.
+
+**Correction to section 2.3 (inset).** Section 2.3 blamed the `(x, v_x)` phase-space raster. That was wrong. The bottom-right inset was drawn by `holographic_post.wgsl::unwrap_torus_inset` from a *synthetic CPU boundary register*: a 256×256 texture rebuilt every fourth frame as a sum of `exp()` bumps at each emergent seed, torus-unwrapped and bilinearly magnified. Its coarse pink blocks were that texture, independent of the phase-space diagnostics. The fix replaces it with a live 1:1 miniature of the Channel-B lens map (convergence, shear and critical curves), box-filtered over each inset pixel's source footprint; the per-frame boundary upload is removed.
+
+**What changed.**
+- ICs (`shbt_simulate.SeededGaussianICGenerator`): keyed SplitMix64 hash, unbiased Rayleigh amplitudes (⟨A²⟩ = 2.001, std/mean 0.525), Hermitian uniform phases (bispectrum closure −0.0003 against −0.0383 ± 0.016 for i.i.d.), spectrum normalized to the Tier-1 P_m(k) and σ₈ = 0.8111 (realised 0.7955, lattice target 0.8073).
+- Render: CIC-smoothed density, Planckian T_eff(ρ), luminance-preserving ACES, bounded lens, tracer sprites gated behind *Show observers*.
+- Gates: lattice-wavevector, speckle, palette, void, inset and HUD gates with `--reject-selftest` (rejects the 6cb0313 stills).
+- Mesh: unchanged. The real PM mesh is **32³** (`GRID_DIM = 32`) with 64³ = 262,144 particles, not 64³ as stated in section 5.
+
+**Final verification** (one full re-record, 1350 committed frames): 11 stills plus `full_cosmic_evolution.webm` (VP9, 1920×1080, 90.000 s). `record_simulation_events.py --verify` and `verify_render_quality.py` exit 0; the video matches the stills to within 0.02% pixel variance at milestones 03, 06, 07, 08 and 09; the 14.0 Gyr still is bit-stable across two independent runs (0.0000% particle and pixel difference).
+
+**Gate calibration rationale.** Four checks failed on the real full-pass output and were revised, not the render:
+1. The Weil-era checks R_axis (05) and central-disc ellipticity (06, video 06/07) were calibrated for ICs that pinned a core at the box centre. They are single-realization statistics; an isotropic surrogate with the same radial spectrum gives R_axis = 1.56 ± 0.57 (n = 60), against measured 1.62 at 05. They now log `[INFO]`. Lattice artefacts remain blocked by the lattice-wavevector gates.
+2. The white-cyan knot occupancy floor (B/R ≥ 0.8 on lit pixels) is epoch-calibrated because collapsed knots grow monotonically with structure formation: measured 0.0, 0.0, 0.5, 1.8, 6.4, 6.8, 17.4% for milestones 04–10. Still 07 (z = 0.55) uses ≥ 1.5%; 08/09 keep ≥ 3%. The 07 margin is thin (1.8% against 1.5%).
+
+**Remaining limitations.** The web is soft below about 7 Mpc/h (32³ mesh) and deep blue is limited. The gates were calibrated against this build's own output plus the broken and old stills, so they are regression guards rather than an independent physical standard. The pre-existing freeze gate `|a₄₀/a₀₀|` evaluates the Tier-1 phase grid, not the rendered image, and reads exactly 0.

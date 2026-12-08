@@ -5,9 +5,9 @@ Tier-1 reference for the Tier-2 (WebGPU) particle-mesh engine.
 
 * Linear spectrum / growth : precision_cosmology.HolographicMetrology.power_spectrum_lin and
                              solve_shbt_2lpt_growth_factors (SHBT-loaded 2LPT ODE; D1 -> a at early times).
-* Initial conditions       : shbt_simulate.ModularWeilICGenerator (deterministic SO(3) Weil phases,
-                             Hermitian Gaussian field, Delta^2(k1) normalised on the realised fundamental
-                             modes, 2LPT displacement fields).
+* Initial conditions       : shbt_simulate.SeededGaussianICGenerator (keyed-hash Gaussian random field,
+                             unbiased Rayleigh amplitudes, Hermitian uniform phases, spectrum normalised
+                             to the Tier-1 P_m(k) and sigma_8 = 0.8111, 2LPT displacement fields).
 * Reference PM integrator  : exactly the algorithm implemented in nbody_pm.wgsl (CIC deposit, separable DFT
                              Poisson solve with G(0)=0, CIC deconvolution, CIC force interpolation,
                              Martel-Shapiro supercomoving KDK with dtau = da / (a_half^3 E(a_half))).
