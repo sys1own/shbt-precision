@@ -263,7 +263,7 @@ function handleError(f, args) {
         wasm.__wbindgen_exn_store(addHeapObject(e));
     }
 }
-function __wbg_adapter_441(arg0, arg1, arg2, arg3) {
+function __wbg_adapter_440(arg0, arg1, arg2, arg3) {
     wasm.wasm_bindgen_4aee28936a69dba3___convert__closures__invoke2_mut___wasm_bindgen_4aee28936a69dba3___JsValue__wasm_bindgen_4aee28936a69dba3___JsValue_____(arg0, arg1, addHeapObject(arg2), addHeapObject(arg3));
 }
 
@@ -358,16 +358,6 @@ export class ShbtWebGpuEngine {
     capture_frame_rgba(dt_seconds) {
         const ret = wasm.shbtwebgpuengine_capture_frame_rgba(this.__wbg_ptr, dt_seconds);
         return takeObject(ret);
-    }
-    /**
-    * EXPERIMENT: sharpness tuning knobs.
-    * @param {number} a
-    * @param {number} b
-    * @param {number} c
-    * @param {number} d
-    */
-    set_tuning(a, b, c, d) {
-        wasm.shbtwebgpuengine_set_tuning(this.__wbg_ptr, a, b, c, d);
     }
     /**
     * Advance the timeline and render one frame to the canvas.
@@ -1932,7 +1922,7 @@ function __wbg_get_imports() {
                 const a = state0.a;
                 state0.a = 0;
                 try {
-                    return __wbg_adapter_441(a, state0.b, arg0, arg1);
+                    return __wbg_adapter_440(a, state0.b, arg0, arg1);
                 } finally {
                     state0.a = a;
                 }
@@ -2007,11 +1997,11 @@ function __wbg_get_imports() {
         getInt32Memory0()[arg0 / 4 + 1] = len1;
         getInt32Memory0()[arg0 / 4 + 0] = ptr1;
     };
-    imports.wbg.__wbindgen_closure_wrapper1000 = function(arg0, arg1, arg2) {
+    imports.wbg.__wbindgen_closure_wrapper998 = function(arg0, arg1, arg2) {
         const ret = makeMutClosure(arg0, arg1, 275, __wbg_adapter_26);
         return addHeapObject(ret);
     };
-    imports.wbg.__wbindgen_closure_wrapper1286 = function(arg0, arg1, arg2) {
+    imports.wbg.__wbindgen_closure_wrapper1284 = function(arg0, arg1, arg2) {
         const ret = makeMutClosure(arg0, arg1, 281, __wbg_adapter_29);
         return addHeapObject(ret);
     };
