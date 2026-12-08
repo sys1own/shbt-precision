@@ -422,9 +422,11 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
     // (allowing full SPH filament bridging without artificial topological collapse)
     // and condensed cluster cores / seeds where sigma > 0.8 contracts the core.
     let sigma = max(seed_glow, max(0.0, rho_b - 2.5) / 3.0);
-    // EXPERIMENT knobs: params.x footprint scale, params2.z radius floor.
-    let a_scale = select(camera.params.x, 1.0, dark_pass);
-    let r_floor = select(camera.params2.z, 0.45, dark_pass);
+    // EXPERIMENT knobs: params.x dense-limit footprint scale, params2.z sparse boost (adaptive SPH smoothing:
+    // low-density / isolated particles keep a wider kernel than the dense filament and knot particles).
+    let rho_sparse = 1.0 - smoothstep(0.5, 2.0, rho_b);
+    let a_scale = select(camera.params.x * (1.0 + (camera.params2.z - 1.0) * rho_sparse), 1.0, dark_pass);
+    let r_floor = 0.45;
     let ref_dist = 280.0;
     let sph_radius = compute_sph_radius(rho_b, sigma);
     // SPH kernel support: smoothing length h = ~2 d_p (d_p = box/64 interparticle
