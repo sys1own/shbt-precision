@@ -440,6 +440,7 @@ async function boot() {
     setGlitchEnabled: (b) => engine.set_glitch_enabled(b),
     setGlitchIntensity: (v) => engine.set_glitch_intensity(v),
     setDarkGlow: (v) => engine.set_dark_glow(v),
+    setTuning: (a, b, c, d) => engine.set_tuning(a, b, c, d),
     setLensingScale: (v) => engine.set_lensing_scale(v),
     set_lensing_scale: (v) => engine.set_lensing_scale(v),
     setShowObservers: (b) => engine.set_show_observers(b),

@@ -601,6 +601,8 @@ pub struct ShbtWebGpuEngine {
     glitch_enabled: bool,
     bloom_intensity: f32,
     fog_density: f32,
+    /// EXPERIMENT (sharpness tuning): [baryon footprint scale, radius floor, emission exponent, gaussian k].
+    tune: [f32; 4],
     pub show_observers: bool,
     /// shbt9 sandbox control block (DOM sliders -> engine state).
     controls: hud::SimulationControls,
@@ -2278,6 +2280,7 @@ impl ShbtWebGpuEngine {
             glitch_intensity: 0.1,
             glitch_enabled: true,
             bloom_intensity: 0.02,
+            tune: [1.0, 0.45, 3.0, 3.5],
             fog_density: 0.6,
             show_observers: false,
             controls: hud::SimulationControls {
@@ -3527,7 +3530,7 @@ impl ShbtWebGpuEngine {
                 // Halved point extent vs the hardcoded-well era: the
                 // uniform pre-onset foam otherwise stacks ~11 quads/pixel
                 // and additively saturates to white.
-                0.003 - 0.001 * self.unwrap_transition,
+                self.tune[0],
                 BOX_SIZE,
                 self.unwrap_transition,
                 self.redshift as f32,
@@ -3541,14 +3544,14 @@ impl ShbtWebGpuEngine {
             params2: [
                 self.width as f32,
                 self.height as f32,
-                1.8, // min SPH splat radius (px)
-                5.5, // max SPH splat radius (px; 16 px absolute cap in-shader)
+                self.tune[1],
+                self.tune[2],
             ],
             uiipm: [
                 self.ledger_stinespring_theta_rad,
                 hud::uiipm_vis_scale(self.ledger_stinespring_theta_rad),
                 hud::uiipm_dark_scale(self.ledger_stinespring_theta_rad),
-                self.ledger_projection_regime_flag as f32,
+                self.tune[3],
             ],
         };
         self.queue
@@ -4855,6 +4858,12 @@ impl ShbtWebGpuEngine {
     #[wasm_bindgen]
     pub fn set_lensing_enabled(&mut self, enabled: bool) {
         self.apply_lensing_enabled(enabled);
+    }
+
+    /// EXPERIMENT: sharpness tuning knobs.
+    #[wasm_bindgen]
+    pub fn set_tuning(&mut self, a: f32, b: f32, c: f32, d: f32) {
+        self.tune = [a, b, c, d];
     }
 
     /// Lensing strength scale (lambda_lens), clamped to [0.0, 5.0].

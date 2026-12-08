@@ -32,6 +32,14 @@ export class ShbtWebGpuEngine {
 */
   capture_frame_rgba(dt_seconds: number): Promise<Uint8Array>;
 /**
+* EXPERIMENT: sharpness tuning knobs.
+* @param {number} a
+* @param {number} b
+* @param {number} c
+* @param {number} d
+*/
+  set_tuning(a: number, b: number, c: number, d: number): void;
+/**
 * Advance the timeline and render one frame to the canvas.
 * @param {number} dt_seconds
 */
@@ -510,6 +518,7 @@ export interface InitOutput {
   readonly shbtwebgpuengine_set_simulation_controls: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
   readonly shbtwebgpuengine_set_speed: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_stinespring_theta: (a: number, b: number) => void;
+  readonly shbtwebgpuengine_set_tuning: (a: number, b: number, c: number, d: number, e: number) => void;
   readonly shbtwebgpuengine_set_unwrap_transition: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_viewport_mode: (a: number, b: number) => void;
   readonly shbtwebgpuengine_step_deterministic: (a: number, b: number) => void;
