@@ -545,7 +545,7 @@ def test_calorimetry_hypothesis_audit() -> None:
 
 # ---------------------------------------------------------------------------
 # UIIPM: Universal Invariant Information Projection Mechanics
-# (Theorems UIIPM-01..05, NG-UIIPM-01..08, GATE-UIIPM-01..12)
+# (Theorems UIIPM-01..05 & UIIPM-WARP-01..04, NG-UIIPM-01..10, GATE-UIIPM-01..16)
 # ---------------------------------------------------------------------------
 
 def _assert_uiipm_block(u: dict[str, Any]) -> None:
@@ -626,6 +626,36 @@ def _assert_uiipm_block(u: dict[str, Any]) -> None:
     assert he["egress_1000_hops_fs"] == pytest.approx(17.01, rel=1e-12)
     assert he["semicausal_reverse_signaling_norm"] == 0.0
 
+    sf = u["shift_foliation_bounds"]
+    kw = sf["kdv_wzw"]
+    assert kw["c_vis_rational"] == "1325/154"
+    assert kw["c_parent_rational"] == "351/8"
+    assert kw["wzw_vis_plus_parent_rational"] == "32327/616"
+    assert kw["legacy_wzw_typo_rejected"] is True
+    assert kw["strict_variational_dominance"] is True
+    assert kw["i0_kdv_mpfr512"].startswith("0.4386490844928603830593107111056067171250533069884")
+    assert kw["s0_kdv_mpfr512"].startswith("0.7698003589195010193455317073359432741968023350268")
+    assert kw["s0_i0_kdv_mpfr512"].startswith("0.3376722226823144516492439081762636500884095825456")
+
+    lz = sf["lz_adiabatic"]
+    assert lz["so10_su2_bands"] == 12
+    assert lz["kappa_1_rational"] == "3/20"
+    assert lz["kappa_1_crit_mpfr512"].startswith("0.2857543153307438032978127266817810920607430079386")
+    assert lz["cfl_max_kdv_f64"] == pytest.approx(0.09742785792574935, rel=1e-13)
+
+    bm = sf["braid_modular"]
+    assert bm["delta_mod_dark_rational"] == "1197103/8704080"
+    assert bm["delta_h0_rational"] == "45/64"
+    assert bm["symplectic_scatter_s_rational"] == "100/1089"
+    assert bm["dai_freed_parity_locked"] is True
+    assert bm["c_braid_nats_mpfr512"].startswith("38.1966011250105151795413165634361882279690820194")
+
+    sc = sf["semicausal_capacity"]
+    assert sc["esw_semicausal_sheaf_h1_zero"] is True
+    assert float(sc["visible_qi_breach_factor_mpfr512"]) > 5.86e50
+    assert sc["rho_i_star_calibrated_bits_per_ly_mpfr512"].startswith("1.878484695221166412937254160")
+    assert float(sc["power_invariance_rel_err_mpfr512"]) < 2.0**-500
+
 
 def test_uiipm_pyo3_universal_projection_audit() -> None:
     s = _import_shbt_simulator()
@@ -688,3 +718,36 @@ def test_uiipm_dual_crt_rings_exact_arithmetic() -> None:
         for i, a in enumerate(ring):
             for j, b in enumerate(ring):
                 assert a * b % mod == (a if i == j else 0)
+
+
+def test_uiipm_shift_foliation_wzw_and_kdv_exact() -> None:
+    """Independent Python verification of THM-UIIPM-WARP-01..04 rationals & 512-bit bounds."""
+    from fractions import Fraction
+    import mpmath as mp
+
+    c_su2 = Fraction(3 * 26, 26 + 2)
+    c_su3 = Fraction(8 * 8, 8 + 3)
+    c_vis = c_su2 + c_su3
+    c_par = Fraction(45 * 312, 312 + 8)
+    assert c_vis == Fraction(1325, 154)
+    assert c_par == Fraction(351, 8)
+    assert c_par - c_vis == Fraction(21727, 616)
+    assert c_vis + c_par == Fraction(32327, 616)
+    assert c_vis + c_par != Fraction(16186, 308)
+
+    with mp.workprec(512):
+        i0 = 2 * mp.pi**2 / 45
+        s0 = 4 / (3 * mp.sqrt(3))
+        kappa1 = mp.mpf(3) / mp.mpf(20)
+        kappa1_crit = mp.pi**2 / (15 * mp.log(10))
+        phi = (1 + mp.sqrt(5)) / 2
+        c_braid = 100 / phi**2
+        assert abs(c_braid - 50 * (3 - mp.sqrt(5))) < mp.mpf(2) ** -500
+
+        s = _import_shbt_simulator()
+        sf = s.ShbtSimulator().run_universal_projection_audit().to_dict()["shift_foliation_bounds"]
+        assert abs(mp.mpf(sf["kdv_wzw"]["i0_kdv_mpfr512"]) - i0) < mp.mpf("1e-49")
+        assert abs(mp.mpf(sf["kdv_wzw"]["s0_kdv_mpfr512"]) - s0) < mp.mpf("1e-49")
+        assert abs(mp.mpf(sf["lz_adiabatic"]["kappa_1_crit_mpfr512"]) - kappa1_crit) < mp.mpf("1e-49")
+        assert kappa1 < kappa1_crit
+        assert abs(mp.mpf(sf["braid_modular"]["c_braid_nats_mpfr512"]) - c_braid) < mp.mpf("1e-47")

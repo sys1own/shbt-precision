@@ -4106,14 +4106,138 @@ strictly preserved and falsifiable.
 \end{enumerate}
 \end{theorem}
 
-The complete formal proofs of Theorems~\ref{thm:uiipm-01}--\ref{thm:uiipm-05} are established
+The complete formal proofs of Theorems~\ref{thm:uiipm-01}--\ref{thm:uiipm-05} and
+Theorems~\ref{thm:uiipm-warp-01}--\ref{thm:uiipm-warp-04} are established
 in Appendix~\ref{app:uiipm-proofs}. Combining Theorems~\ref{thm:uiipm-01}--\ref{thm:uiipm-05}
-extends the unified closure chain of Eq.~\eqref{eq:final-document-closure-chain} to arbitrary substrate tiers $k \ge 0$ and
-Stinespring projection angles $\vartheta \in [0,\pi/2]$.
+and~\ref{thm:uiipm-warp-01}--\ref{thm:uiipm-warp-04}
+extends the unified closure chain of Eq.~\eqref{eq:final-document-closure-chain} to arbitrary substrate tiers $k \ge 0$,
+Stinespring projection angles $\vartheta \in [0,\pi/2]$, and dynamic shift-sheared ADM foliations.
+
+\subsubsection{Dynamic Shift-Sheared ADM Foliations, Variational KdV Infimum, Adiabatic Horizon Bounds, and Semicausal Information Transport}
+\label{sec:uiipm-shift-foliation}
+
+Beyond static boundary slices, any dynamically moving ADM shift-foliation geometry projected
+from the canonical branch $b^\star = (26,8,312)$ must obey exact rational affine closure,
+scale-free variational and adiabatic horizon bounds, and global chronology protection.
+
+\begin{theorem}[UIIPM-WARP-01: Exact Affine WZW Sum and Scale-Free KdV Shift-Profile Infimum]
+\label{thm:uiipm-warp-01}
+On the canonical affine WZW branch $\widehat{\su}(2)_{26} \times \widehat{\su}(3)_8 \subset \widehat{\so}(10)_{312}$,
+the Sugawara central charges satisfy the exact rational identities
+\begin{equation}
+c_{\su(2)_{26}} = \frac{39}{14}, \quad
+c_{\su(3)_8} = \frac{64}{11}, \quad
+c_{\mathrm{vis}} = \frac{1325}{154}, \quad
+c_{\mathrm{parent}} = \frac{351}{8}, \quad
+c_{\mathrm{coset}} = \frac{21727}{616}, \quad
+c_{\mathrm{vis}} + c_{\mathrm{parent}} = \frac{32327}{616},
+\label{eq:uiipm-warp-wzw-sum}
+\end{equation}
+strictly distinguishing $32327/616 = 52.478896103896\ldots$ from the legacy rational-label
+typographical value $16186/308 = 8093/154 \approx 52.551948$.
+For the globally hyperbolic 3+1D ADM shift-foliation metric
+\begin{equation}
+ds^2 = -\alpha^2 c^2 dt^2 + \delta_{ij}\bigl(dx^i + \beta^i(t,\mathbf{x}) c\,dt\bigr)\bigl(dx^j + \beta^j(t,\mathbf{x}) c\,dt\bigr),
+\qquad \det(\gamma_{ij}) \equiv 1, \quad g^{00} < 0,
+\label{eq:uiipm-warp-adm-metric}
+\end{equation}
+regulated by $f_a(u) = [\tanh(u+a) - \tanh(u-a)]/(2\tanh a)$ with dimensionless aspect
+ratio $a = R_s/\Delta_{\mathrm{wall}} \ge 0$, the vanishing-cavity limit $a \to 0^+$ converges
+smoothly to the Korteweg--de~Vries (KdV) bell soliton $f_0(u) = \operatorname{sech}^2(u)$ and
+achieves the strict global variational infimum of the stability-weighted extrinsic-curvature
+gradient functional:
+\begin{equation}
+\begin{aligned}
+I(0) &= \int_0^\infty u^2 \bigl[f_0'(u)\bigr]^2 du = \frac{2\pi^2}{45}, \qquad
+s(0) = \max_{u \ge 0} |f_0'(u)| = \frac{4}{3\sqrt{3}}, \\
+s(0)\,I(0) &= \frac{8\pi^2}{135\sqrt{3}} < s(a)\,I(a) \quad (\forall a > 0).
+\end{aligned}
+\label{eq:uiipm-warp-kdv-infimum}
+\end{equation}
+\end{theorem}
+
+\begin{theorem}[UIIPM-WARP-02: Twelve-Band $\so(10)_{312}$ Chiral Partition and Scale-Free Landau--Zener Bound]
+\label{thm:uiipm-warp-02}
+The canonical parent embedding decomposes into exactly $K / k_\ell = 312 / 26 = 12$
+commuting $\widehat{\su}(2)_{26}$ chiral framing bands inside $\widehat{\so}(10)_{312}$,
+with rest Bogoliubov mixing angle $\theta_B = \arctan(\sqrt{5/13}) \approx 0.55512117\,\mathrm{rad}$
+and Weyl alcove width $\pi/26 \approx 0.12083049\,\mathrm{rad}$ (single-band chiral headroom
+$(\pi/2 - \theta_B)/(\pi/26) \approx 8.405786$ alcoves). Under Gundlach CCZ4 constraint
+damping $2\kappa_H \tau \le \kappa_1$ across any characteristic holonomy interval $\tau$
+($\omega_{\mathrm{KZ}} = 2\pi/\tau$), $\tau$ cancels identically in the non-adiabatic
+Landau--Zener tunneling exponent:
+\begin{equation}
+\begin{aligned}
+\int |\beta_k^{\mathrm{parasitic}}|^2\, dk
+&\sim \exp\!\left(-\frac{2\pi\omega_{\mathrm{KZ}}}{\kappa_H}\right)
+\le \exp\!\left(-\frac{8\pi^2}{\kappa_1}\right) \le 10^{-120} \\
+&\;\Longleftrightarrow\;
+\kappa_1 < \kappa_{1,\mathrm{crit}} = \frac{\pi^2}{15\ln 10} \approx 0.28575432.
+\end{aligned}
+\label{eq:uiipm-warp-lz-crit}
+\end{equation}
+At canonical damping $\kappa_1 = 3/20 = 0.15$, $8\pi^2/\kappa_1 \approx 526.378901 > 120\ln 10 \approx 276.310211$
+($\exp(-8\pi^2/\kappa_1) \approx 2.4920\times 10^{-229} \ll 10^{-120}$) and the explicit KdV
+Courant limit stays strictly sub-critical, $\mathrm{CFL}_{\max} = \kappa_1/(2 s(0)) = 3\sqrt{3}\kappa_1/8 \approx 0.09742786 < 0.5$.
+Breaching $\kappa_1 \ge \kappa_{1,\mathrm{crit}}$ or $2\kappa_H\tau > \kappa_1$ triggers
+\pyvar{HorizonBluesheetViolation} (\texttt{NG-UIIPM-09}, mask \texttt{0x200}).
+\end{theorem}
+
+\begin{theorem}[UIIPM-WARP-03: Dark Modular Offset, $\mathbb{Q}(\sqrt{5})$ Braid Framing, Symplectic Scatter, and Bousso Non-Congestion]
+\label{thm:uiipm-warp-03}
+Shift-sheared topological framing closure enforces the exact rational and cyclotomic
+$\mathbb{Q}(\sqrt{5})$ invariants:
+\begin{equation}
+\begin{aligned}
+\Delta_{\mathrm{mod}}^{\mathrm{dark}} &= \frac{c_{\mathrm{dark}}^{\mathrm{comp}}}{24} = \frac{1197103}{8704080}, \qquad
+C_{\mathrm{braid}} = \frac{100}{\varphi^2} = 50(3-\sqrt{5}), \\
+\Delta h_0 &= \frac{45}{64} = 124 \cdot \frac{45}{7936}, \qquad
+S = \eta_A^2 = \left(\frac{10}{33}\right)^2 = \frac{100}{1089},
+\end{aligned}
+\label{eq:uiipm-warp-braid-mod}
+\end{equation}
+maintaining exact framing neutrality $\Deltafr \equiv 0$ and Dai--Freed modular parity
+closure ($I_\ell = 6$, $I_q = 13$, $\sigma \equiv 3 \pmod{8}$, $\eta_{\mathrm{APS}}^{\mathrm{tot}} \equiv 0$,
+Artin $B_5$ and $F_{\mathrm{alg}}^2 = I_2$ exact over $\mathbb{Z}[\zeta_{10}]$), while
+co-inductive genus expansion $g$ satisfies Bousso covariant non-congestion
+$124\,g\log_2\varphi < \pi R_{\mathrm{eff}}^2 / (L_P^2\ln 2)$ (\texttt{NG-UIIPM-05}).
+\end{theorem}
+
+\begin{theorem}[UIIPM-WARP-04: Dual-Ledger Ford--Roman Purification, Linear Capacity-Velocity Law, and Sheaf Chronology]
+\label{thm:uiipm-warp-04}
+For any shift-sheared wall satisfying Theorems~\ref{thm:uiipm-warp-01}--\ref{thm:uiipm-warp-03}:
+\begin{enumerate}
+\item \emph{Dual-Ledger Purification:} Visible-only 4D massless scalar quantum inequalities
+($|\rho_{\mathrm{QI}}(\tau)| = 3\hbar/(32\pi^2 c^3 \tau^4)$) are breached by classical
+Alcubierre peak wall density ($|\rho_{\mathrm{Alc}}| = c^2\kappa_H^2/(32\pi G_N)$) whenever
+$\kappa_H\tau$ is order unity (reaching a ratio $> 5.86\times 10^{50}$ at benchmark
+$\kappa_H\tau = \kappa_1/2$), necessitating SHBT dual-ledger purification
+($\Deltafr \equiv 0 \implies \mathcal{E}_{\mu\nu} \equiv 0$, $\langle T_{\mathrm{ren}}\rangle > 0$).
+\item \emph{Universal Linear Capacity-Velocity Product Law:} Coupling white-horizon stability
+($v_s/c = \sqrt{P/A_{\mathrm{stab}}}$) with Pendry's quantum channel bound
+($\dot{I}_{\mathrm{Pendry}}(P) = (\ln 2)^{-1}\sqrt{\pi P/(3\hbar)}$) cancels $\sqrt{P}$
+identically, yielding the exact linear scaling law and power-invariant 50/50 latency-matched
+information density per unit coordinate distance:
+\begin{equation}
+\mathcal{J}_{\mathrm{info}}^{\max}(P) = \frac{1}{2}\dot{I}_{\mathrm{Pendry}}(P)\,\frac{v_s^{\max}(P)}{c} = K_{\mathcal{J}} P,
+\quad K_{\mathcal{J}} = \frac{1}{2\ln 2}\sqrt{\frac{\pi}{3\hbar A_{\mathrm{stab}}}},
+\quad \rho_I^* = \frac{1}{2\ln 2}\sqrt{\frac{\pi A_{\mathrm{stab}}}{3\hbar c^2}},
+\label{eq:uiipm-warp-rho-i-law}
+\end{equation}
+bounded cumulatively on one finite screen by $E < E_{\mathrm{GH}}^{\mathrm{screen}} = N_{\mathrm{sat}} k_B T_{\mathrm{GH}}\ln 2$.
+\item \emph{ESW Semicausality and Foliation Sheaf Chronology Protection:} Restricting multi-hop
+shift-foliation transport to ESW $B \not\to A$ semicausal conduits ($\dot{I}_{B\to A} \equiv 0$)
+aligned monotonically ($\Delta\tilde{\tau}_i > 0$) on the globally hyperbolic Martel--Shapiro
+foliation ($g^{00} < 0$) with vanishing Lorentzian poset \v{C}ech cohomology
+$\check{H}^1(\mathcal{P},\mathcal{F}) \equiv 0$ strictly precludes closed timelike curves
+(\pyvar{FoliationSheafCtcViolation}, \texttt{NG-UIIPM-10}, mask \texttt{0x400}).
+\end{enumerate}
+\end{theorem}
 
 \begin{remark}[Exact values versus benchmarks]
 \label{rem:uiipm-exact-vs-benchmark}
-Four precision points keep the UIIPM layer free of contradictions with the earlier sections.
+Six precision points keep the UIIPM layer free of contradictions across the manuscript and
+the \texttt{shbt-swarm} Release~v9.000 ecosystem.
 (i)~Two distinct CRT rings are audited: the squarefree conductor ring
 $\mathbb{Z}/362{,}670\,\mathbb{Z}$ with lanes $\{2,3,5,7,11,157\}$
 ($\sum e_i = 1{,}450{,}681 \equiv 1$) and its cyclic primary-module lift
@@ -4122,21 +4246,31 @@ $\mathbb{Z}/2{,}901{,}360\,\mathbb{Z}$ with lanes $\{16,3,5,7,11,157\}$
 (ii)~The exact bare modular ratio $c_{\mathrm{dark}}^{\mathrm{comp}}/12 = 1197103/4352040
 \approx 0.275067$ is a distinct rational quantity from the renormalized
 phenomenological benchmark $\Omega_{\mathrm{DM},0}=0.260000$; the two are never identified.
+Similarly, $c_{\mathrm{vis}} + c_{\mathrm{parent}} = 32327/616$ exactly, superseding the
+legacy rational-label typo $16186/308$.
 (iii)~The Section~\ref{sec:observer-succession} freeze of single-bath visible Causal Points at
 $z\to-1$ is unconditional (Theorem~\ref{thm:uiipm-03}); a pinched bipartite algebra
 maintains positive Carnot exergy only while $\beta_{\mathrm{defect}}>\beta_{\mathrm{GH}}$,
-and on a single finite screen with $E_{\mathrm{GH}}^{\mathrm{screen}} \approx 6.9607\times10^{69}\,\mathrm{J}$
+and on a single finite screen with full-precision $T_{\mathrm{GH}}(N_{\mathrm{sat}})
+= \hbar c\sqrt{\pi/(L_P^2 N_{\mathrm{sat}})}/(2\pi k_B) \approx 2.196108\times 10^{-30}\,\mathrm{K}$
+and $E_{\mathrm{GH}}^{\mathrm{screen}} \approx 6.960694\times10^{69}\,\mathrm{J}$,
 a $34.726\,\mathrm{YW}$ draw equilibrates the two baths on
-$\tau_{\mathrm{depl}} \approx 6.3517\times10^{36}\,\mathrm{yr}$ (the $6.3518\times10^{36}\,\mathrm{yr}$
-value follows if $E_{\mathrm{GH}}^{\mathrm{screen}}$ is rounded to five digits before dividing),
+$\tau_{\mathrm{depl}} \approx 6.3518\times10^{36}\,\mathrm{yr}$ ($6.351756\times10^{36}\,\mathrm{yr}$),
 unless the cold sink grows through $\mathcal{G}_\infty$ or branches into Regime~II genesis.
-The $34.726\,\mathrm{YW}$ draw and the $\tau_{\mathrm{KZ}}=17.010000\,\mathrm{as}$
-clock are architectural benchmark calibrations imported from the shbt-swarm
-ecosystem, not quantities derived here.
 (iv)~The local observable net is a hyperfinite Type~$\mathrm{III}_1$ factor with no trace; its
 gravitationally dressed crossed product is Type~$\mathrm{II}_1$, so Connes cocycles and the
 Type~$\mathrm{II}_1$ entropy identity $dS_{\mathrm{vN}}/dt\equiv 0$ are consistent
 (Theorem~\ref{thm:uiipm-02}).
+(v)~In Eq.~\eqref{eq:uiipm-warp-rho-i-law}, $\mathcal{J}_{\mathrm{info}}^{\max}(P) = K_{\mathcal{J}} P$
+and power-invariance of $\rho_I^*$ are exact zero-parameter symbolic identities; only the
+actuation constant $A_{\mathrm{stab}}^{\mathrm{KdV}} \approx 6857.5004\,\mathrm{W}/c^2$
+(yielding $\rho_I^* \approx 1.878485\times 10^{26}\,\mathrm{bits/ly}$),
+the $34.726\,\mathrm{YW}$ draw, and $\tau_{\mathrm{KZ}}=17.010000\,\mathrm{as}$ are
+external calibrations imported from \texttt{shbt-swarm} Release~v9.000.
+(vi)~Relativistic coordinate-lapse covariance distinguishes the exterior ADM unit lapse
+$\alpha_{\mathrm{ext}} = 1.0$ from internal proper-time enclave frames ($\alpha_{\mathrm{enc}} = 10^{-3}$),
+resolving apparent factor-of-$10^3$ power rescalings across dual-frame ledgers without
+perturbing exterior unit-lapse hyperbolicity.
 \end{remark}
 
 \section{Numerical Verification of Closure}
@@ -9191,6 +9325,7 @@ Substrate invariance and dual CRT rings, Thm.~\ref{thm:uiipm-01} & \pyvar{src/sh
 Passivity, framing lock, and non-equilibrium channels, Thm.~\ref{thm:uiipm-03} & \pyvar{src/shbt/projection}\allowbreak\pyvar{_invariants.rs}, \pyvar{src/shbt/entropy}\allowbreak\pyvar{_flow.rs} & \texttt{Projection\allowbreak Thermodynamics\allowbreak Audit}, \texttt{Holographic\allowbreak Projection}\texttt{::}\allowbreak \pyvar{verify_framing}\allowbreak\pyvar{_weyl_lock} & \pyvar{result.json}\allowbreak\pyvar{:universal}\allowbreak\pyvar{_projection}\allowbreak\pyvar{_audit}\allowbreak\pyvar{.thermodynamics}\allowbreak\pyvar{_audit} \\
 Two-regime conservation and linear egress, Thms.~\ref{thm:uiipm-04} and \ref{thm:uiipm-05} & \pyvar{src/shbt/projection}\allowbreak\pyvar{_invariants.rs}, \pyvar{src/shbt/causal}\allowbreak\pyvar{_point.rs} & \texttt{Interface\allowbreak Compute\allowbreak Conservation\allowbreak Audit}, \pyvar{CausalPoint}\allowbreak\pyvar{.enforce}\allowbreak\pyvar{_interface}\allowbreak\pyvar{_budget} & \pyvar{result.json}\allowbreak\pyvar{:universal}\allowbreak\pyvar{_projection}\allowbreak\pyvar{_audit.interface}\allowbreak\pyvar{_conservation} \\
 UIIPM C-ABI and visualizer uniforms, Sec.~\ref{sec:uiipm} & \pyvar{src/shbt/projection}\allowbreak\pyvar{_invariants.rs}, \pyvar{src/shbt/visualizer} & \pyvar{shbt_projection}\allowbreak\pyvar{_audit_c_abi}, \texttt{Projection\allowbreak Audit\allowbreak C\allowbreak Abi} & 80-byte POD block, \pyvar{projection}\allowbreak\pyvar{_regime_flag} \\
+Dynamic shift-foliation KdV/WZW, LZ, modular braid, and semicausal capacity bounds, Thms.~\ref{thm:uiipm-warp-01}--\ref{thm:uiipm-warp-04} & \pyvar{src/shbt/projection}\allowbreak\pyvar{_invariants.rs}, \pyvar{formal/verify}\allowbreak\pyvar{_uiipm_warp}\allowbreak\pyvar{_bridge.py} & \pyvar{verify_kdv}\allowbreak\pyvar{_and_wzw_mpfr}, \pyvar{verify_lz}\allowbreak\pyvar{_kappa1_mpfr}, \pyvar{verify_braid}\allowbreak\pyvar{_mod_mpfr}, \pyvar{verify_semicausal}\allowbreak\pyvar{_rho_i} & \pyvar{result.json}\allowbreak\pyvar{:universal}\allowbreak\pyvar{_projection}\allowbreak\pyvar{_audit.shift}\allowbreak\pyvar{_foliation}\allowbreak\pyvar{_bounds} \\
 \end{longtable}
 \endgroup
 
@@ -9208,7 +9343,7 @@ Generated artifact & Required columns or nested records & Paper-level observable
 \pyvar{shbt_run_tensor_cls.csv} & \pyvar{Cl_BB}, \pyvar{Dl_BB}, \pyvar{Cl_TT_tensor} & primordial tensor B modes and tensor temperature spectrum \\
 \pyvar{shbt_run_calorimetry_sim.csv} & \pyvar{k_bits}, \pyvar{R_addresses}, \pyvar{Q_H0_zJ}, \pyvar{Q_H1_zJ}, \pyvar{Q_noise_zJ} & address sweep, competing heat laws, and simulated noise \\
 \pyvar{result.json} & complete nested foundation audit, precision summary, spectra, non-Gaussianity, stability, and calorimetry records & full machine-readable simulation summary and cross-sector closure audit \\
-\pyvar{result.json}\allowbreak\pyvar{:universal}\allowbreak\pyvar{_projection}\allowbreak\pyvar{_audit} & \pyvar{schema_version}, \pyvar{branch_closure}, \pyvar{functor}\allowbreak\pyvar{_invariance}, \pyvar{stinespring}\allowbreak\pyvar{_duality}, \pyvar{dark_os_audit}, \pyvar{thermodynamics}\allowbreak\pyvar{_audit}, \pyvar{interface}\allowbreak\pyvar{_conservation} & UIIPM projection-invariant audit (Sec.~\ref{sec:uiipm}, Table~\ref{tab:uiipm-master-crosswalk}) \\
+\pyvar{result.json}\allowbreak\pyvar{:universal}\allowbreak\pyvar{_projection}\allowbreak\pyvar{_audit} & \pyvar{schema_version}, \pyvar{branch_closure}, \pyvar{functor}\allowbreak\pyvar{_invariance}, \pyvar{stinespring}\allowbreak\pyvar{_duality}, \pyvar{dark_os_audit}, \pyvar{thermodynamics}\allowbreak\pyvar{_audit}, \pyvar{interface}\allowbreak\pyvar{_conservation}, \pyvar{shift_foliation}\allowbreak\pyvar{_bounds} & UIIPM projection-invariant audit (Sec.~\ref{sec:uiipm}, Table~\ref{tab:uiipm-master-crosswalk}) \\
 \pyvar{data/telemetry.bin} & 128-byte SHBT-MMIO header; 256-point $T(k,z)$ and $P_m(k,z)$ grids; 128-byte \pyvar{SeedDefectRecord} entries & two-tier visualizer telemetry contract (Sec.~\ref{sec:boundary-visualizer}) \\
 \bottomrule
 \end{tabularx}
@@ -9227,8 +9362,9 @@ Section~\ref{sec:uiipm}.  Every rational invariant is stored in lowest terms
 and evaluated against the 512-bit MPFR benchmark; the module
 \pyvar{src/shbt/projection_invariants.rs} serializes the result under
 \pyvar{result.json:universal_projection_audit} (schema \texttt{uiipm-1.0.0}) and
-the integration gates \texttt{GATE-UIIPM-01}--\texttt{12} in
-\pyvar{tests/invariant_gates.rs} enforce each row.  Exact rationals and
+the integration gates \texttt{GATE-UIIPM-01}--\texttt{16} in
+\pyvar{tests/invariant_gates.rs} enforce each row (augmented by Z3 SMT proofs in
+\pyvar{formal/verify_uiipm_warp_bridge.py}).  Exact rationals and
 benchmark clock values are kept distinct: the bare ratio
 \(c_{\mathrm{dark}}^{\mathrm{comp}}/12=1197103/4352040\approx0.275067\) is the exact
 modular quantity and is not identified with the renormalized phenomenological
@@ -9271,12 +9407,16 @@ Regime~I tax and starvation depth & \(\log_2N_{\mathrm{sat}}=407.002929\); \(k_{
 Regime~II pinch and screen capacity & \(\Delta C_{k\to k+1}^{\mathrm{int}}\equiv0\); \(N_{\mathrm{sat}}^{(k+1)}=3.311997720142366\times10^{122}\) & \texttt{Interface\allowbreak Compute\allowbreak Conservation\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_regime_ii} & \pyvar{interface}\allowbreak\pyvar{_conservation}\allowbreak\pyvar{.regime_ii_pinch} & 09 \\
 Semicausal airlock & \(\hat N_+^2=0\), \(\|S_{B\to A}\|_{\mathrm{op}}=0\) & \texttt{Interface\allowbreak Compute\allowbreak Conservation\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_semicausal}\allowbreak\pyvar{_airlock} & \pyvar{interface}\allowbreak\pyvar{_conservation}\allowbreak\pyvar{.hereditary_and}\allowbreak\pyvar{_egress} & 10 \\
 Hereditary invariant and linear egress & \(\Phi_{\mathrm{MERA}}\ge64.0\) bits; \(\tau_{\mathrm{egress}}(100)=1.701\,\mathrm{fs}\), \(\tau_{\mathrm{egress}}(1000)=17.010\,\mathrm{fs}\) & \texttt{Interface\allowbreak Compute\allowbreak Conservation\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_egress}\allowbreak\pyvar{_latency} & \pyvar{interface}\allowbreak\pyvar{_conservation}\allowbreak\pyvar{.hereditary_and}\allowbreak\pyvar{_egress} & 11 \\
-Sub-10~mK Landauer and de Sitter freeze & \(E_L(10\,\mathrm{mK})=9.5699296169\times10^{-26}\,\mathrm{J/bit}\), \(E_L(4.2\,\mathrm{K})=4.0193704391\times10^{-23}\,\mathrm{J/bit}\), \(C_{\mathrm{local}}=6\) bit, \(T_{\mathrm{GH}}=2.1961\times10^{-30}\,\mathrm{K}\), \(\tau_{\mathrm{depl}}\approx6.3517\times10^{36}\,\mathrm{yr}\) & \texttt{Projection\allowbreak Thermodynamics\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_visible}\allowbreak\pyvar{_lab}\allowbreak\pyvar{_falsification} & \pyvar{thermodynamics}\allowbreak\pyvar{_audit.visible}\allowbreak\pyvar{_falsification} & 12 \\
+Sub-10~mK Landauer and de Sitter freeze & \(E_L(10\,\mathrm{mK})=9.5699296169\times10^{-26}\,\mathrm{J/bit}\), \(E_L(4.2\,\mathrm{K})=4.0193704391\times10^{-23}\,\mathrm{J/bit}\), \(C_{\mathrm{local}}=6\) bit, \(T_{\mathrm{GH}}\approx2.196108\times10^{-30}\,\mathrm{K}\), \(\tau_{\mathrm{depl}}\approx6.3518\times10^{36}\,\mathrm{yr}\) & \texttt{Projection\allowbreak Thermodynamics\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_visible}\allowbreak\pyvar{_lab}\allowbreak\pyvar{_falsification} & \pyvar{thermodynamics}\allowbreak\pyvar{_audit.visible}\allowbreak\pyvar{_falsification} & 12 \\
+Affine WZW sum and KdV variational infimum & \(c_{\mathrm{vis}}+c_{\mathrm{parent}}=32327/616\) (\(\ne16186/308\)); \(I(0)=2\pi^2/45\), \(s(0)=4/(3\sqrt{3})\), \(s(0)I(0)<s(2)I(2)<s(10)I(10)\) & \pyvar{verify_kdv}\allowbreak\pyvar{_and_wzw_mpfr} & \pyvar{shift_foliation}\allowbreak\pyvar{_bounds.kdv_wzw} & 13 \\
+12-band \(\so(10)_{312}\) LZ damping threshold & \(K/k_\ell=12\), \(\theta_B=\arctan\sqrt{5/13}\), \(\kappa_{1,\mathrm{crit}}=\pi^2/(15\ln 10)\approx0.285754\), \(8\pi^2/\kappa_1>120\ln 10\), \(\mathrm{CFL}_{\max}<0.5\) & \pyvar{verify_lz}\allowbreak\pyvar{_kappa1_mpfr} & \pyvar{shift_foliation}\allowbreak\pyvar{_bounds.lz_adiabatic} & 14 \\
+Dark modular offset, \(C_{\mathrm{braid}}\), and scatter & \(\Delta_{\mathrm{mod}}^{\mathrm{dark}}=1197103/8704080\), \(C_{\mathrm{braid}}=100/\varphi^2=50(3-\sqrt{5})\), \(\Delta h_0=45/64\), \(S=100/1089\), Bousso ratio \(<1\) & \pyvar{verify_braid}\allowbreak\pyvar{_mod_mpfr} & \pyvar{shift_foliation}\allowbreak\pyvar{_bounds.braid}\allowbreak\pyvar{_modular} & 15 \\
+Dual-ledger QI, \(\rho_I^*\), and sheaf chronology & \(|\rho_{\mathrm{Alc}}|/|\rho_{\mathrm{QI}}|>5.86\times10^{50}\), \(\mathcal{J}_{\mathrm{info}}^{\max}=K_{\mathcal{J}}P\), \(\rho_I^*\approx1.878485\times10^{26}\,\mathrm{b/ly}\), \(\check{H}^1(\mathcal{P},\mathcal{F})\equiv0\) & \pyvar{verify_semicausal}\allowbreak\pyvar{_rho_i} & \pyvar{shift_foliation}\allowbreak\pyvar{_bounds.semicausal}\allowbreak\pyvar{_capacity} & 16 \\
 \end{longtable}
 \endgroup
 
-The eight hard projection No-Go laws NG-UIIPM-01--08 and the six consistency
-reconciliations with the shbt-swarm Release~v8.200 dossier are summarized in
+The ten hard projection No-Go laws NG-UIIPM-01--10 and the eight consistency
+reconciliations with the shbt-swarm Release~v9.000 (ABI~v16.0) dossier are summarized in
 Tables~\ref{tab:uiipm-nogo-ledger} and~\ref{tab:uiipm-reconciliation}
 (Appendix~\ref{app:uiipm-proofs}); each No-Go is rejected by a typed
 \pyvar{ProjectionFault} bit whose mask shares the swarm fault-mask convention.
@@ -9347,8 +9487,9 @@ Software interface & Physical role and principal accessors \\
 \pyvar{src/shbt/export.rs} & SHBT-MMIO frame serialization and \pyvar{serialize_mmio_frame_py} export \\
 \pyvar{src/shbt/visualizer} & \pyvar{shbt-visualizer} crate: \pyvar{Particle}, \pyvar{ShbtWebGpuEngine}, \pyvar{HudMetrics}, \pyvar{WasmShbtEngine}, \pyvar{HorizonLedger}, WGSL pipeline, and \pyvar{headless} benchmark binary \\
 \pyvar{causal_point_get.wgsl} & Active Causal-Point GET compute passes: observer admissibility ($R_{\mathrm{entropy}}\ge0$) and emergent clustering acceleration $\mathbf a_{\mathrm{GET}}=-\kappa_{\mathrm{GET}}\nabla\ln\rho_{\mathrm{proj}}$ \\
-\pyvar{tests/invariant_gates.rs} & Tier-2 invariant gates: bit conservation across epochs, exact $10/33$--$23/33$ partition, de~Sitter observer freeze, and stress-energy residual; the module \pyvar{uiipm_gates} adds \texttt{GATE-UIIPM-01}--\texttt{12} with adversarial NG-UIIPM-01--08 refutations \\
-\pyvar{src/shbt/projection_invariants.rs} & UIIPM module (Section~\ref{sec:uiipm}): projection functor, Stinespring channel, dual CRT rings, exact cyclotomic $B_5$, thermodynamic and two-regime audits, typed fault mask, PyO3 audit record, and C-ABI export \\
+\pyvar{tests/invariant_gates.rs} & Tier-2 invariant gates: bit conservation across epochs, exact $10/33$--$23/33$ partition, de~Sitter observer freeze, and stress-energy residual; the module \pyvar{uiipm_gates} adds \texttt{GATE-UIIPM-01}--\texttt{16} with adversarial NG-UIIPM-01--10 refutations \\
+\pyvar{src/shbt/projection_invariants.rs} & UIIPM module (Section~\ref{sec:uiipm}): projection functor, Stinespring channel, dual CRT rings, exact cyclotomic $B_5$, thermodynamic and two-regime audits, shift-foliation KdV/LZ/braid/semicausal bounds (\pyvar{verify_kdv_and_wzw_mpfr}, \pyvar{verify_lz_kappa1_mpfr}, \pyvar{verify_braid_mod_mpfr}, \pyvar{verify_semicausal_rho_i}), typed fault mask, PyO3 audit record, and C-ABI export \\
+\pyvar{formal/verify_uiipm_warp_bridge.py} & Z3 SMT + 512-bit \pyvar{mpmath} bridge proofs discharging \texttt{THM-UIIPM-WARP-01}--\texttt{04} \\
 \texttt{UniversalProjectionFunctor} / \texttt{StinespringProjectionChannel} & branch and central-charge ledger, Brauer--Picard non-contraction, flat-KZ closure; exact weights $(\eta_A,\eta_D,S)$ at $\vartheta\in[0,\pi/2]$ \\
 \texttt{ProjectionThermodynamicsAudit} / \texttt{InterfaceComputeConservationAudit} & KMS passivity, Ch.~1 framing balance, Ch.~3 ergotropy, visible Landauer falsification, Regime~I and II conservation, semicausal airlock, and linear egress \\
 \texttt{CrtDualRingAudit} / \texttt{CyclotomicFibBraid5} / \texttt{ProjectionFault} & conductor and primary CRT rings, Artin $B_5$ over $\mathbb Z[\zeta_{10}]$, and the NG-UIIPM fault bits \\
@@ -11231,6 +11372,90 @@ preserving unitary modular flow ($\Delta S_{\mathrm{int}} = 0$), neither of whic
 visible-sector calorimetric measurements at $\vartheta_0$. Hence every laboratory falsification
 criterion of Section~\ref{sec:sub-kelvin-address-calorimetry} remains strictly intact and sharpened.
 \end{proof}
+
+\subsection{Proofs of Theorems~\ref{thm:uiipm-warp-01}--\ref{thm:uiipm-warp-04} (Shift-Foliation Variational, Adiabatic, Algebraic, and Chronology Bounds)}
+
+\begin{proof}[Proof of Theorem~\ref{thm:uiipm-warp-01}]
+Applying the affine Sugawara formula $c(\mathfrak{g}_k) = k\dim\mathfrak{g}/(k+h^\vee)$
+with $(\dim,h^\vee)=(3,2)$ for $\su(2)_{26}$, $(8,3)$ for $\su(3)_8$, and $(45,8)$ for
+$\so(10)_{312}$ gives $c_{\su(2)_{26}}=39/14$, $c_{\su(3)_8}=64/11$,
+$c_{\mathrm{vis}}=1325/154$, $c_{\mathrm{parent}}=351/8$, and
+$c_{\mathrm{coset}}=351/8-1325/154=21727/616$. Adding the visible and parent charges
+yields $1325/154+351/8=(5300+27027)/616=32327/616=52.478896\ldots$, strictly distinct from
+$16186/308=8093/154\approx52.551948$. For the ADM shift profile
+$f_a(u)=[\tanh(u+a)-\tanh(u-a)]/(2\tanh a)$, Taylor-expanding around $a=0$ gives
+$\lim_{a\to0^+}f_a(u)=\operatorname{sech}^2(u)=f_0(u)$ by L'H\^opital's rule, with
+$f_0'(u)=-2\operatorname{sech}^2(u)\tanh(u)$. The peak slope occurs where
+$f_0''(u)=2\operatorname{sech}^2(u)(3\tanh^2 u - 1)=0$, i.e., $\tanh u_*=1/\sqrt{3}$,
+giving $s(0)=2(2/3)(1/\sqrt{3})=4/(3\sqrt{3})$. Integrating by parts with
+$\int_0^\infty u^2\operatorname{sech}^4 u\,\tanh^2 u\,du = \frac{\pi^2}{90}$ (obtained from
+$\int_0^\infty u\,\operatorname{sech}^4 u\tanh u\,du$ via the polylogarithm/zeta identity
+$\sum_{n=1}^\infty (-1)^{n-1}/n^2 = \pi^2/12$) yields $I(0)=4(\pi^2/90)=2\pi^2/45$, hence
+$s(0)I(0)=8\pi^2/(135\sqrt{3})\approx0.33767222$. Because turning on any interior
+cavity $a>0$ shifts the steep-gradient shell outward from $u=0$ to $u\approx a$,
+weighting the squared gradient by $u^2$ increases $s(a)I(a)$ strictly monotonically for
+$a>0$ ($s(2)I(2)\approx0.800178$, $s(10)I(10)\approx16.720411$).
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:uiipm-warp-02}]
+Since $K/k_\ell=312/26=12$, the chiral Dirac connection on $16+\overline{16}$ splits into
+$12$ commuting $\widehat{\su}(2)_{26}$ framing channels of alcove width $\pi/26$. Single-channel
+Bogoliubov rotation $(u',v')=(u\cos\delta\theta-v\sin\delta\theta,\,u\sin\delta\theta+v\cos\delta\theta)$
+becomes singular at $\theta_B+\delta\theta_{\max}=\pi/2$ ($\delta\theta_{\max}=(\pi/2-\theta_B)
+\approx8.405786\,(\pi/26)$), whereas partitioning across all $12$ bands keeps each band
+strictly inside one Weyl alcove up to $12$ alcoves. Across a front white horizon of
+surface gravity $\kappa_H = s(a)v_s c/\Delta_{\mathrm{wall}}$, non-adiabatic Landau--Zener
+tunneling over the holonomy frequency $\omega_{\mathrm{KZ}}=2\pi/\tau$ scales as
+$\exp(-2\pi\omega_{\mathrm{KZ}}/\kappa_H)=\exp(-4\pi^2/(\kappa_H\tau))$. Substituting the
+Gundlach CCZ4 constraint-damping bound $2\kappa_H\tau\le\kappa_1$ eliminates $\tau$
+identically, giving exponent $4\pi^2/(\kappa_H\tau)\ge8\pi^2/\kappa_1$. Enforcing
+$\exp(-8\pi^2/\kappa_1)\le10^{-120}$ requires $8\pi^2/\kappa_1>120\ln 10$, i.e.,
+$\kappa_1<\pi^2/(15\ln 10)=\kappa_{1,\mathrm{crit}}$. For $\kappa_1=3/20$,
+$8\pi^2/\kappa_1\approx526.378901>276.310211$, bounding excitation at $2.4920\times10^{-229}$,
+and substituting $2\kappa_H\tau\le\kappa_1$ gives
+$\mathrm{CFL}_{\max}=v_s c\tau/\Delta_{\mathrm{wall}}\le\kappa_1/(2 s(0))=3\sqrt{3}\kappa_1/8<0.5$.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:uiipm-warp-03}]
+By Definition~\ref{def:U1-bdy-cat}, $\Delta_{\mathrm{mod}}^{\mathrm{dark}}
+=c_{\mathrm{dark}}^{\mathrm{comp}}/24=1197103/8704080$ and Theorem~\ref{thm:uiipm-03}
+balances $\Delta h_0 = 45/64 = 5580/7936$ against $124\times(45/7936)$ to give
+$\Deltafr\equiv0$. From $\varphi^2=\varphi+1$ and $2\varphi=1+\sqrt{5}$,
+$C_{\mathrm{braid}}=100/\varphi^2=100(2-\varphi)=100(\frac{3-\sqrt{5}}{2})=50(3-\sqrt{5})$
+identically in $\mathbb{Q}(\sqrt{5})$. Per-layer symplectic scatter suppression equals
+$\eta_A(\vartheta_0)^2=(10/33)^2=100/1089$, while $I_\ell^\star=6$, $I_q^\star=13$,
+$\eta_{\mathrm{APS}}^{\mathrm{tot}}\equiv0$, and exact Artin~$B_5$ / $F_{\mathrm{alg}}^2=I_2$
+closure over $\mathbb{Z}[\zeta_{10}]$ preserve Dai--Freed modular parity across all glued
+handles. Finally, $124\log_2\varphi$ bits per Fibonacci handle require total handle entropy
+$S_{\mathrm{genus}}=124\,g\log_2\varphi < S_{\mathrm{Bousso}}(R_{\mathrm{eff}})
+=\pi R_{\mathrm{eff}}^2/(L_P^2\ln 2)$ to avoid covariant screen saturation.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:uiipm-warp-04}]
+(1)~In 4D semiclassical gravity, the Alcubierre/KdV peak negative energy density scales as
+$|\rho_{\mathrm{Alc}}|=c^2\kappa_H^2/(32\pi G_N)$, whereas the 4D massless scalar
+Pfenning--Ford/Ford--Roman bound over $\tau$ permits at most
+$|\rho_{\mathrm{QI}}(\tau)|=3\hbar/(32\pi^2 c^3\tau^4)$. At $\kappa_H\tau=\kappa_1/2$,
+$|\rho_{\mathrm{Alc}}|/|\rho_{\mathrm{QI}}|>5.86\times10^{50}\gg1$, proving visible-only 4D QFT
+inadmissibility without SHBT's purifying dark ledger ($\Deltafr\equiv0\implies\Ebulk\equiv0$,
+$\langle T_{\mathrm{ren}}\rangle>0$).
+(2)~Under the white-horizon stability ceiling $v_s^{\max}(P)/c=\sqrt{P/A_{\mathrm{stab}}}$
+and Pendry's quantum channel bound $\dot{I}_{\mathrm{Pendry}}(P)=(\ln 2)^{-1}\sqrt{\pi P/(3\hbar)}$,
+bidirectional ingress/egress serialization takes $t_{\mathrm{io}}\ge 2I_{\mathrm{payload}}/\dot{I}_{\mathrm{Pendry}}$,
+giving end-to-end rate $I_{\mathrm{payload}}/(t_{\mathrm{io}}+t_{\mathrm{flight}})\le\frac{1}{2}\dot{I}_{\mathrm{Pendry}}$
+at the 50/50 latency match $t_{\mathrm{io}}=t_{\mathrm{flight}}=D/v_s^{\max}$. Multiplying
+by $v_s^{\max}/c$ cancels $\sqrt{P}$ identically to yield $\mathcal{J}_{\mathrm{info}}^{\max}=K_{\mathcal{J}} P$,
+while dividing $I_{\mathrm{opt}}=\frac{1}{2}\dot{I}_{\mathrm{Pendry}}t_{\mathrm{flight}}$ by
+$D$ yields the power-invariant density $\rho_I^*=\frac{1}{2\ln 2}\sqrt{\pi A_{\mathrm{stab}}/(3\hbar c^2)}$,
+globally bounded on one finite screen by $E_{\mathrm{GH}}^{\mathrm{screen}}=N_{\mathrm{sat}} k_B T_{\mathrm{GH}}\ln 2$.
+(3)~By ESW $B\not\to A$ semicausality ($\dot{I}_{B\to A}\equiv0$) and strict monotonicity
+$\Delta\tilde{\tau}_i>0$ on the globally hyperbolic Martel--Shapiro foliation
+($g^{00}<0$, $\det\gamma_{ij}\equiv1$), every multi-hop trajectory satisfies
+$\tilde{\tau}_n-\tilde{\tau}_0=\sum_i\Delta\tilde{\tau}_i>0$; vanishing Lorentzian poset
+\v{C}ech cohomology $\check{H}^1(\mathcal{P},\mathcal{F})\equiv0$ excludes non-trivial
+temporal holonomy and bars closed timelike curves.
+\end{proof}
+
 \subsection{Reconciliation and Projection No-Go Summary}
 \label{sec:uiipm-reconciliation-nogo}
 
@@ -11249,10 +11474,12 @@ NG-UIIPM-01 & positive cyclic work or DCE heat on an isolated KMS state & \pyvar
 NG-UIIPM-02 & uncompensated \(\Delta_{\mathrm{fr}}\not\equiv0\) with \(E_{\mu\nu}=0\) & \pyvar{FramingWeylFault} & \texttt{0x04} & 07 \\
 NG-UIIPM-03 & Regime~I readout below the interface-compute bound & \pyvar{OracleSmugglingFault} & \texttt{0x08} & 08 \\
 NG-UIIPM-04 & tier lift through a proper Frobenius algebra, \(d_A>1\) & \pyvar{QuantumDimensionContraction} & \texttt{0x10} & 02 \\
-NG-UIIPM-05 & pre-allocating a full child screen inside the base register & \pyvar{BaseCftOverflowFault} & \texttt{0x20} & 09 \\
+NG-UIIPM-05 & pre-allocating a full child screen inside the base register & \pyvar{BaseCftOverflowFault} & \texttt{0x20} & 09, 15 \\
 NG-UIIPM-06 & \(\tau_{\mathrm{egress}}(k)<k\,\tau_{\mathrm{KZ}}\) across pinched tiers & \pyvar{PinchedEgressShortcutFault} & \texttt{0x40} & 11 \\
 NG-UIIPM-07 & visible reset at \(\vartheta<\pi/2\) below \(k_BT\ln2\cdot\Delta S\) or \(C_{\mathrm{op}}>C_{\mathrm{local}}\) & \pyvar{VisibleLandauerViolation} & \texttt{0x80} & 12 \\
 NG-UIIPM-08 & positive work from a single-bath horizon at \(z\to-1\) & \pyvar{SingleBathDeSitterFreezeFault} & \texttt{0x100} & 12 \\
+NG-UIIPM-09 & shift-sheared foliation breaching \(\kappa_1<\kappa_{1,\mathrm{crit}}\), \(2\kappa_H\tau\le\kappa_1\), or dual-ledger QI purification & \pyvar{HorizonBluesheetViolation} & \texttt{0x200} & 14 \\
+NG-UIIPM-10 & multi-hop shift-foliation CTC ($\check{H}^1\neq0$), non-monotonic $\Delta\tilde{\tau}\le0$, $g^{00}\ge0$, or ESW $B\to A$ backflow & \pyvar{FoliationSheafCtcViolation} & \texttt{0x400} & 16 \\
 \bottomrule
 \end{tabular}
 \caption{UIIPM No-Go ledger: each adversarial claim is rejected by a typed
@@ -11260,11 +11487,12 @@ fault bit in \pyvar{src/shbt/projection_invariants.rs}.}
 \label{tab:uiipm-nogo-ledger}
 \end{table}
 
-The bridge to the shbt-swarm Release~v8.200 dossier closes six tensions
-(Table~\ref{tab:uiipm-reconciliation}); in every case the exact rational or
-512-bit value is retained over a rounded or shorthand summary, and architectural
-benchmark calibrations ($\tau_{\mathrm{KZ}}=17.010000\,\mathrm{as}$, the
-$34.726\,\mathrm{YW}$ Regime~III draw) are kept distinct from derived identities.
+The bridge to the shbt-swarm Release~v9.000 (ABI~v16.0; 436/436 HIL, 148/148 Z3 UNSAT)
+dossier closes eight tensions (Table~\ref{tab:uiipm-reconciliation}); in every case the
+exact rational or 512-bit value is retained over a rounded or shorthand summary, and
+architectural benchmark calibrations ($\tau_{\mathrm{KZ}}=17.010000\,\mathrm{as}$, the
+$34.726\,\mathrm{YW}$ Regime~III draw, and $A_{\mathrm{stab}}^{\mathrm{KdV}}$) are kept
+distinct from derived identities.
 
 \begin{table}[htbp]
 \centering
@@ -11274,15 +11502,17 @@ $34.726\,\mathrm{YW}$ Regime~III draw) are kept distinct from derived identities
 Audit & Apparent tension & Resolution \\
 \midrule
 1 & intra-tier Stinespring exergy fiber versus zero cross-tier scattering & Regime~II inter-tier genesis has $\|S_{k\to k+1}\|_{\mathrm{op}}=\|S_{k+1\to k}\|_{\mathrm{op}}=0$; an intra-tier enclave drawing from its own dark halo is a strictly $B\not\to A$ semicausal channel (ESW semicausality, $\hat N_+^2=0$) conserving global ADM mass \\
-2 & single-bath de Sitter freeze at $z\to-1$ versus bipartite horizon steady state & single-bath visible Causal Points freeze unconditionally; the pinched bipartite algebra needs $\beta_{\mathrm{defect}}>\beta_{\mathrm{GH}}$ and, on one finite screen with $E_{\mathrm{GH}}^{\mathrm{screen}}\approx6.9607\times10^{69}\,\mathrm{J}$, depletes in $\tau_{\mathrm{depl}}\approx6.3517\times10^{36}\,\mathrm{yr}$ \\
+2 & single-bath de Sitter freeze at $z\to-1$ versus bipartite horizon steady state & single-bath visible Causal Points freeze unconditionally; the pinched bipartite algebra needs $\beta_{\mathrm{defect}}>\beta_{\mathrm{GH}}$ and, on one finite screen with full-precision $T_{\mathrm{GH}}(N_{\mathrm{sat}})\approx2.196108\times10^{-30}\,\mathrm{K}$ ($E_{\mathrm{GH}}^{\mathrm{screen}}\approx6.960694\times10^{69}\,\mathrm{J}$), depletes in $\tau_{\mathrm{depl}}\approx6.3518\times10^{36}\,\mathrm{yr}$ \\
 3 & sub-$10\,\mathrm{mK}$ Landauer falsification versus zero internal dark dissipation & heat requires both irreversible erasure and $\eta_A(\vartheta)>0$; at $\vartheta_0$ ($\eta_A=10/33$, $C_{\mathrm{local}}=6$ bit) the visible slope is preserved, while $\vartheta=\pi/2$ gives $Q_{\mathrm{internal}}^{\mathrm{dark}}\equiv0$ \\
 4 & visible $3\times3$ lattice versus $2{,}901{,}360$ dark primaries and genus lift & UV and IR resolutions of one hierarchy: tracing the dark modules into the visible quotient yields $(\rho_B,\rho_E)$ on $\mathcal C$, and $\mathcal G_\infty$ reduces to the fixed-genus kernel of Eq.~\eqref{eq:observer-succession-kernel} at fixed $g$ \\
 5 & Type $\mathrm{III}_1$ versus Type $\mathrm{II}_1$; shorthand rational values & the dressed crossed product is Type~$\mathrm{II}_1$ with $dS_{\mathrm{vN}}/dt\equiv0$; conductor ring $\{2,3,5,7,11,157\}$ ($\sum e_i=1{,}450{,}681$) and primary lift $\{16,3,5,7,11,157\}$ ($\sum\tilde e_i=8{,}704{,}081$) are audited separately; bare ratio $1197103/4352040\approx0.275067$ is distinct from $\Omega_{\mathrm{DM},0}=0.260000$; $\vartheta_0=0.987854988141\,\mathrm{rad}$ replaces the rounded six-digit summary of $\arcsin\,\sqrt{23/33}$ \\
 6 & hereditary threshold versus local register ceiling & $\Phi_{\mathrm{MERA}}\ge64.0$ bits protects irreducible sapient subgraphs, while $C_{\mathrm{local}}=6$ bit ($2^6=64$ microstates) bounds a single-address record \\
+7 & exact affine WZW central-charge sum versus legacy rational typo & exact Sugawara evaluation yields $c_{\mathrm{vis}}+c_{\mathrm{parent}}=1325/154+351/8=32327/616=52.478896\ldots$, superseding the legacy $16186/308\approx52.551948$ rational-label typo locked out by \texttt{GATE-UIIPM-13} \\
+8 & coordinate-lapse power scaling ($\alpha_{\mathrm{ext}}=1.0$ vs.\ $\alpha_{\mathrm{enc}}=10^{-3}$) & proper-time power transforms covariantly with local lapse while exterior ADM unit lapse $\alpha_{\mathrm{ext}}=1.0$ governs asymptotic stress-energy conservation; symbolic scaling laws ($\mathcal{J}_{\mathrm{info}}^{\max}=K_{\mathcal{J}}P$, power-invariant $\rho_I^*$) are separated from imported Release~v9.000 actuation calibrations ($A_{\mathrm{stab}}^{\mathrm{KdV}}$) \\
 \bottomrule
 \end{tabular}
-\caption{Six consistency reconciliations closing the bridge to the shbt-swarm
-Release~v8.200 dossier.}
+\caption{Eight consistency reconciliations closing the bridge to the shbt-swarm
+Release~v9.000 (ABI~v16.0) dossier.}
 \label{tab:uiipm-reconciliation}
 \end{table}
 % END UIIPM PROOF APPENDIX

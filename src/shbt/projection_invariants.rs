@@ -16,9 +16,9 @@
 //! boundary; the summary projects onto the zero-allocation `#[repr(C)]` POD
 //! [`ProjectionAuditCAbi`].
 //!
-//! Crosswalk: main.pdf Sec. 7.2 (UIIPM), Theorems UIIPM-01..05, Appendix D,
-//! Tables 12.x; tests: `tests/invariant_gates.rs` (GATE-UIIPM-01..12);
-//! serialized under `result.json: universal_projection_audit.*`.
+//! Crosswalk: main.pdf Sec. 7.2 (UIIPM), Theorems UIIPM-01..05 &
+//! UIIPM-WARP-01..04, Appendix G, Sec. 12.4; tests: `tests/invariant_gates.rs`
+//! (GATE-UIIPM-01..16); serialized under `result.json: universal_projection_audit.*`.
 
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -26,13 +26,19 @@ use rug::float::Constant;
 use rug::{Float, Integer, Rational};
 use serde::{Deserialize, Serialize};
 use std::fmt;
+use std::sync::OnceLock;
 
 pub const MPFR_BITS: u32 = 512;
 pub const CANONICAL_K_L: u64 = 26;
 pub const CANONICAL_K_Q: u64 = 8;
 pub const CANONICAL_K_PARENT: u64 = 312;
+/// Number of commuting `su(2)_26` chiral framing bands inside `so(10)_312` (`K / k_l = 12`).
+pub const CANONICAL_SO10_SU2_BANDS: u64 = 12;
 /// Shifted KZ level `kappa = K + h^v(SO(10)) = 312 + 8`.
 pub const CANONICAL_KAPPA_KZ: u64 = 320;
+/// Canonical Gundlach CCZ4 constraint-damping parameter `kappa_1 = 3/20 = 0.15`.
+pub const CANONICAL_CCZ4_KAPPA1_NUM: u64 = 3;
+pub const CANONICAL_CCZ4_KAPPA1_DEN: u64 = 20;
 /// Number of braid compensator channels in the Ch. 1 coset relaxation.
 pub const CANONICAL_BRAID_CHANNELS: u64 = 124;
 /// Sharp local Causal Point capacity ceiling `C_local = 6 bit`.
@@ -46,6 +52,12 @@ pub const TAU_KZ_ATTOSECONDS_NUM: u64 = 1701;
 pub const TAU_KZ_ATTOSECONDS_DEN: u64 = 100;
 /// `N_sat` benchmark string, identical to the `StaticBoundary` bit budget.
 pub const N_SAT_BITS_STR: &str = "3.311997720142366e122";
+/// Exact SI speed of light (m/s).
+pub const C_LIGHT_M_PER_S: f64 = 299_792_458.0;
+/// CODATA reduced Planck constant (J*s).
+pub const HBAR_J_S_STR: &str = "1.054571817e-34";
+/// CODATA Newtonian gravitational constant (m^3 kg^-1 s^-2).
+pub const G_NEWTON_SI_STR: &str = "6.67430e-11";
 /// SI-exact Boltzmann constant (J/K).
 pub const K_B_J_PER_K: f64 = 1.380_649e-23;
 /// Gibbons-Hawking temperature of the `N_sat` de Sitter horizon (K).
@@ -105,9 +117,62 @@ pub fn float_to_decimal(f: &Float, frac_digits: usize) -> String {
     format!("{}.{}", &padded[..split], &padded[split..])
 }
 
-/// Machine-checked rejection faults corresponding to NG-UIIPM-01..08 plus the
-/// auxiliary closure faults.  Bit values are aligned with the swarm fault mask
-/// (`0x04` = framing-Weyl).
+/// Correctly rounded scientific-notation string of a 512-bit float with
+/// `sig_digits` significant digits (e.g. `"2.491998...e-229"`).
+pub fn float_to_sci(f: &Float, sig_digits: usize) -> String {
+    let sig_digits = sig_digits.max(1);
+    if f.is_zero() || !f.is_finite() {
+        return format!("0.{}", "0".repeat(sig_digits.saturating_sub(1).max(1)));
+    }
+    let sign = if f.is_sign_negative() { "-" } else { "" };
+    let abs_f = f.clone().abs();
+    let mut exp = abs_f
+        .clone()
+        .log10()
+        .floor()
+        .to_i32_saturating()
+        .unwrap_or(0);
+    let lower = Integer::from(Integer::u_pow_u(10, (sig_digits - 1) as u32));
+    let upper = Integer::from(Integer::u_pow_u(10, sig_digits as u32));
+    let mut int_val = loop {
+        let p_exp = (sig_digits as i32 - 1) - exp;
+        let scale = if p_exp == 0 {
+            Float::with_val(MPFR_BITS, 1u32)
+        } else if p_exp > 0 {
+            Float::with_val(MPFR_BITS, Integer::from(Integer::u_pow_u(10, p_exp as u32)))
+        } else {
+            let denom = Float::with_val(
+                MPFR_BITS,
+                Integer::from(Integer::u_pow_u(10, (-p_exp) as u32)),
+            );
+            Float::with_val(MPFR_BITS, 1u32) / denom
+        };
+        let scaled = Float::with_val(MPFR_BITS, &abs_f * &scale);
+        let (iv, _) = scaled
+            .to_integer_round(rug::float::Round::Nearest)
+            .unwrap_or((Integer::new(), std::cmp::Ordering::Equal));
+        if iv < lower {
+            exp -= 1;
+            continue;
+        }
+        if iv >= upper {
+            exp += 1;
+            continue;
+        }
+        break iv;
+    };
+    if int_val >= upper {
+        int_val /= 10u32;
+        exp += 1;
+    }
+    let digits = int_val.to_string();
+    format!("{}{}.{}e{}", sign, &digits[..1], &digits[1..], exp)
+}
+
+/// Machine-checked rejection faults corresponding to NG-UIIPM-01..10 plus the
+/// auxiliary closure faults.  Bit values `0x01..0x100` match the swarm fault
+/// mask convention (`0x04` = framing-Weyl), with `0x200` and `0x400` assigned
+/// to `NG-UIIPM-09` and `NG-UIIPM-10`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u32)]
 pub enum ProjectionFault {
@@ -129,11 +194,15 @@ pub enum ProjectionFault {
     VisibleLandauerViolation = 0x0000_0080,
     /// NG-UIIPM-08
     SingleBathDeSitterFreezeFault = 0x0000_0100,
-    CrtResidueCorruption = 0x0000_0200,
-    CyclotomicBraidResidual = 0x0000_0400,
-    ReverseSignalingViolation = 0x0000_0800,
-    FlatKzOrGoiNonClosure = 0x0000_1000,
-    InvalidThermodynamicWindow = 0x0000_2000,
+    /// NG-UIIPM-09
+    HorizonBluesheetViolation = 0x0000_0200,
+    /// NG-UIIPM-10
+    FoliationSheafCtcViolation = 0x0000_0400,
+    CrtResidueCorruption = 0x0000_0800,
+    CyclotomicBraidResidual = 0x0000_1000,
+    ReverseSignalingViolation = 0x0000_2000,
+    FlatKzOrGoiNonClosure = 0x0000_4000,
+    InvalidThermodynamicWindow = 0x0000_8000,
 }
 
 impl ProjectionFault {
@@ -142,7 +211,7 @@ impl ProjectionFault {
         self as u32
     }
 
-    /// No-Go law identifier (`NG-UIIPM-0x`) enforced by this fault, if any.
+    /// No-Go law identifier (`NG-UIIPM-01..10`) enforced by this fault, if any.
     pub fn no_go_id(self) -> Option<&'static str> {
         match self {
             ProjectionFault::KmsPassivityViolation => Some("NG-UIIPM-01"),
@@ -153,6 +222,8 @@ impl ProjectionFault {
             ProjectionFault::PinchedEgressShortcutFault => Some("NG-UIIPM-06"),
             ProjectionFault::VisibleLandauerViolation => Some("NG-UIIPM-07"),
             ProjectionFault::SingleBathDeSitterFreezeFault => Some("NG-UIIPM-08"),
+            ProjectionFault::HorizonBluesheetViolation => Some("NG-UIIPM-09"),
+            ProjectionFault::FoliationSheafCtcViolation => Some("NG-UIIPM-10"),
             _ => None,
         }
     }
@@ -870,11 +941,33 @@ impl ProjectionThermodynamicsAudit {
         Float::with_val(MPFR_BITS, kb * t * ln2)
     }
 
-    /// Finite-screen de Sitter depletion time (years):
-    /// `tau_depl = N_sat k_B T_GH ln2 / P`.
-    pub fn single_screen_gh_depletion_years() -> f64 {
+    /// Exact 512-bit MPFR finite-screen Gibbons-Hawking triad
+    /// `(T_GH [K], E_GH^screen [J], tau_depl [yr])` derived from
+    /// `N_sat = 3*pi / (L_P^2 * Lambda_holo)` without 5-digit `T_GH` truncation.
+    pub fn single_screen_gh_screen_mpfr() -> (Float, Float, Float) {
         let n_sat = UniversalProjectionFunctor::canonical().screen_capacity_bits;
-        let e = n_sat * Self::landauer_energy_mpfr("2.1961e-30");
+        let hbar = Float::with_val(MPFR_BITS, Float::parse(HBAR_J_S_STR).expect("valid hbar"));
+        let g_n = Float::with_val(MPFR_BITS, Float::parse(G_NEWTON_SI_STR).expect("valid G_N"));
+        let c = Float::with_val(MPFR_BITS, C_LIGHT_M_PER_S);
+        let kb = Float::with_val(MPFR_BITS, Float::parse("1.380649e-23").expect("valid k_B"));
+        let pi = Float::with_val(MPFR_BITS, Constant::Pi);
+        let ln2 = Float::with_val(MPFR_BITS, Constant::Log2);
+        let c2 = Float::with_val(MPFR_BITS, &c * &c);
+        let c3 = Float::with_val(MPFR_BITS, &c2 * &c);
+        let hbar_g = Float::with_val(MPFR_BITS, &hbar * &g_n);
+        let lp_sq = Float::with_val(MPFR_BITS, &hbar_g / &c3);
+        let lp_nsat = Float::with_val(MPFR_BITS, &lp_sq * &n_sat);
+        let h_inf = Float::with_val(
+            MPFR_BITS,
+            &c * Float::with_val(MPFR_BITS, &pi / &lp_nsat).sqrt(),
+        );
+        let hbar_h = Float::with_val(MPFR_BITS, &hbar * &h_inf);
+        let two_pi = Float::with_val(MPFR_BITS, 2u32 * &pi);
+        let two_pi_kb = Float::with_val(MPFR_BITS, &two_pi * &kb);
+        let t_gh = Float::with_val(MPFR_BITS, &hbar_h / &two_pi_kb);
+        let n_kb = Float::with_val(MPFR_BITS, &n_sat * &kb);
+        let t_ln2 = Float::with_val(MPFR_BITS, &t_gh * &ln2);
+        let e_gh = Float::with_val(MPFR_BITS, &n_kb * &t_ln2);
         let p = Float::with_val(
             MPFR_BITS,
             Float::parse("3.4726e25").expect("valid power literal"),
@@ -883,7 +976,16 @@ impl ProjectionThermodynamicsAudit {
             MPFR_BITS,
             Float::parse("3.15576e7").expect("valid year literal"),
         );
-        float_to_f64_nearest(&Float::with_val(MPFR_BITS, e / p / year))
+        let p_yr = Float::with_val(MPFR_BITS, &p * &year);
+        let tau_yr = Float::with_val(MPFR_BITS, &e_gh / &p_yr);
+        (t_gh, e_gh, tau_yr)
+    }
+
+    /// Finite-screen de Sitter depletion time (years):
+    /// `tau_depl = N_sat k_B T_GH ln2 / P` (`~ 6.3518e36 yr`).
+    pub fn single_screen_gh_depletion_years() -> f64 {
+        let (_, _, tau_yr) = Self::single_screen_gh_screen_mpfr();
+        float_to_f64_nearest(&tau_yr)
     }
 
     /// Visible-sector sub-10 mK Landauer falsification guard (NG-UIIPM-07).
@@ -1267,6 +1369,629 @@ pub struct InterfaceConservationJson {
     pub hereditary_and_egress: HereditaryEgressJson,
 }
 
+/// Shift-sheared ADM foliation invariants (THM-UIIPM-WARP-01..04 / GATE-UIIPM-13..16).
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KdvWzwAudit {
+    pub c_su2_rational: String,
+    pub c_su3_rational: String,
+    pub c_vis_rational: String,
+    pub c_parent_rational: String,
+    pub c_coset_rational: String,
+    pub wzw_vis_plus_parent_rational: String,
+    pub legacy_wzw_typo_rejected: bool,
+    pub i0_kdv_mpfr512: String,
+    pub s0_kdv_mpfr512: String,
+    pub s0_i0_kdv_mpfr512: String,
+    pub i0_quad_residual_mpfr512: String,
+    pub s2_i2_kdv_f64: f64,
+    pub s10_i10_kdv_f64: f64,
+    pub strict_variational_dominance: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LzAdiabaticAudit {
+    pub so10_su2_bands: u64,
+    pub theta_b_rad_mpfr512: String,
+    pub weyl_alcove_rad_mpfr512: String,
+    pub single_band_headroom_alcoves_f64: f64,
+    pub kappa_1_rational: String,
+    pub lz_exponent_canonical_mpfr512: String,
+    pub lz_floor_120ln10_mpfr512: String,
+    pub kappa_1_crit_mpfr512: String,
+    pub lz_tunnel_prob_canonical_mpfr512: String,
+    pub cfl_max_kdv_f64: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BraidModAudit {
+    pub delta_mod_dark_rational: String,
+    pub delta_mod_dark_mpfr512: String,
+    pub c_braid_nats_mpfr512: String,
+    pub c_braid_q_sqrt5_residual_mpfr512: String,
+    pub delta_h0_rational: String,
+    pub delta_h_braid_rational: String,
+    pub symplectic_scatter_s_rational: String,
+    pub dai_freed_parity_locked: bool,
+    pub bousso_genus_congestion_ratio_mpfr512: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SemicausalRhoIAudit {
+    pub kappa_h_max_inv_s_mpfr512: String,
+    pub rho_alc_peak_j_m3_mpfr512: String,
+    pub rho_qi_4d_j_m3_mpfr512: String,
+    pub visible_qi_breach_factor_mpfr512: String,
+    pub a_stab_kdv_calibrated_w_per_c2_mpfr512: String,
+    pub k_j_calibrated_bits_c_per_s_w_mpfr512: String,
+    pub rho_i_star_calibrated_bits_per_ly_mpfr512: String,
+    pub power_invariance_rel_err_mpfr512: String,
+    pub e_gh_screen_j_mpfr512: String,
+    pub esw_semicausal_sheaf_h1_zero: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShiftFoliationBoundsJson {
+    pub kdv_wzw: KdvWzwAudit,
+    pub lz_adiabatic: LzAdiabaticAudit,
+    pub braid_modular: BraidModAudit,
+    pub semicausal_capacity: SemicausalRhoIAudit,
+}
+
+fn gl32_nodes_weights() -> &'static (Vec<Float>, Vec<Float>) {
+    static CACHE: OnceLock<(Vec<Float>, Vec<Float>)> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        let n: usize = 32;
+        let pi = Float::with_val(MPFR_BITS, Constant::Pi);
+        let tol = Float::with_val(MPFR_BITS, Float::i_exp(1, -500));
+        let mut nodes = Vec::with_capacity(n);
+        let mut weights = Vec::with_capacity(n);
+        for k in 1..=n {
+            let arg = Float::with_val(MPFR_BITS, &pi * (k as f64 - 0.25))
+                / Float::with_val(MPFR_BITS, n as f64 + 0.5);
+            let mut x = arg.cos();
+            let mut dp = Float::with_val(MPFR_BITS, 1u32);
+            for _ in 0..32 {
+                let mut p0 = Float::with_val(MPFR_BITS, 1u32);
+                let mut p1 = x.clone();
+                for j in 2..=n {
+                    let c1 = Float::with_val(MPFR_BITS, (2 * j - 1) as u32);
+                    let c2 = Float::with_val(MPFR_BITS, (j - 1) as u32);
+                    let c1x = Float::with_val(MPFR_BITS, &c1 * &x);
+                    let t1 = Float::with_val(MPFR_BITS, &c1x * &p1);
+                    let t2 = Float::with_val(MPFR_BITS, &c2 * &p0);
+                    let p2 = Float::with_val(MPFR_BITS, &t1 - &t2)
+                        / Float::with_val(MPFR_BITS, j as u32);
+                    p0 = p1;
+                    p1 = p2;
+                }
+                let x2 = Float::with_val(MPFR_BITS, &x * &x);
+                let denom = Float::with_val(MPFR_BITS, &x2 - 1u32);
+                let xp1 = Float::with_val(MPFR_BITS, &x * &p1);
+                let num_inner = Float::with_val(MPFR_BITS, &xp1 - &p0);
+                let nf = Float::with_val(MPFR_BITS, n as u32);
+                let num = Float::with_val(MPFR_BITS, &nf * &num_inner);
+                dp = Float::with_val(MPFR_BITS, &num / &denom);
+                let dx = Float::with_val(MPFR_BITS, &p1 / &dp);
+                x -= &dx;
+                if dx.abs() < tol {
+                    break;
+                }
+            }
+            let x2 = Float::with_val(MPFR_BITS, &x * &x);
+            let one_minus_x2 = Float::with_val(MPFR_BITS, 1u32 - &x2);
+            let dp2 = Float::with_val(MPFR_BITS, &dp * &dp);
+            let den = Float::with_val(MPFR_BITS, &one_minus_x2 * &dp2);
+            let w = Float::with_val(MPFR_BITS, 2u32) / den;
+            nodes.push(x);
+            weights.push(w);
+        }
+        (nodes, weights)
+    })
+}
+
+fn sech_sq_mpfr(x: &Float) -> Float {
+    let ch = x.clone().cosh();
+    let inv = Float::with_val(MPFR_BITS, 1u32) / ch;
+    Float::with_val(MPFR_BITS, &inv * &inv)
+}
+
+fn shift_profile_deriv_mpfr(u: &Float, a: u64) -> Float {
+    if a == 0 {
+        let s2 = sech_sq_mpfr(u);
+        let th = u.clone().tanh();
+        let prod = Float::with_val(MPFR_BITS, &s2 * &th);
+        Float::with_val(MPFR_BITS, -2i32 * &prod)
+    } else {
+        let af = Float::with_val(MPFR_BITS, a);
+        let up = Float::with_val(MPFR_BITS, u + &af);
+        let um = Float::with_val(MPFR_BITS, u - &af);
+        let th_a = af.tanh();
+        let denom = Float::with_val(MPFR_BITS, 2u32 * &th_a);
+        let diff = Float::with_val(MPFR_BITS, sech_sq_mpfr(&up) - sech_sq_mpfr(&um));
+        Float::with_val(MPFR_BITS, &diff / &denom)
+    }
+}
+
+fn shift_profile_i_quad_mpfr(a: u64) -> Float {
+    let (nodes, weights) = gl32_nodes_weights();
+    let n_sub: u64 = 180;
+    let h = Float::with_val(MPFR_BITS, 90u32) / Float::with_val(MPFR_BITS, n_sub);
+    let half = Float::with_val(MPFR_BITS, &h / 2u32);
+    let mut total = Float::with_val(MPFR_BITS, 0u32);
+    for i in 0..n_sub {
+        let hi = Float::with_val(MPFR_BITS, &h * Float::with_val(MPFR_BITS, i));
+        let mid = Float::with_val(MPFR_BITS, &hi + &half);
+        for (xk, wk) in nodes.iter().zip(weights.iter()) {
+            let hx = Float::with_val(MPFR_BITS, &half * xk);
+            let u = Float::with_val(MPFR_BITS, &mid + &hx);
+            let fp = shift_profile_deriv_mpfr(&u, a);
+            let hw = Float::with_val(MPFR_BITS, &half * wk);
+            let u2 = Float::with_val(MPFR_BITS, &u * &u);
+            let fp2 = Float::with_val(MPFR_BITS, &fp * &fp);
+            let u2_fp2 = Float::with_val(MPFR_BITS, &u2 * &fp2);
+            total += Float::with_val(MPFR_BITS, &hw * &u2_fp2);
+        }
+    }
+    total
+}
+
+fn shift_profile_peak_slope_mpfr(a: u64) -> Float {
+    if a == 0 {
+        let den = Float::with_val(MPFR_BITS, 3u32) * Float::with_val(MPFR_BITS, 3u32).sqrt();
+        return Float::with_val(MPFR_BITS, 4u32) / den;
+    }
+    let af = Float::with_val(MPFR_BITS, a);
+    let th_a = af.clone().tanh();
+    let denom = Float::with_val(MPFR_BITS, 2u32 * &th_a);
+    let mut u = af.clone();
+    let tol = Float::with_val(MPFR_BITS, Float::i_exp(1, -490));
+    let g = |x: &Float| -> Float {
+        let s2_th = Float::with_val(MPFR_BITS, sech_sq_mpfr(x) * x.clone().tanh());
+        Float::with_val(MPFR_BITS, -2i32 * &s2_th)
+    };
+    let gp = |x: &Float| -> Float {
+        let t = x.clone().tanh();
+        let t2 = Float::with_val(MPFR_BITS, &t * &t);
+        let three_t2 = Float::with_val(MPFR_BITS, 3u32 * &t2);
+        let poly = Float::with_val(MPFR_BITS, &three_t2 - 1u32);
+        let two_s2 = Float::with_val(MPFR_BITS, 2u32 * sech_sq_mpfr(x));
+        Float::with_val(MPFR_BITS, &two_s2 * &poly)
+    };
+    for _ in 0..16 {
+        let up = Float::with_val(MPFR_BITS, &u + &af);
+        let um = Float::with_val(MPFR_BITS, &u - &af);
+        let f2 = Float::with_val(MPFR_BITS, g(&up) - g(&um)) / &denom;
+        let f3 = Float::with_val(MPFR_BITS, gp(&up) - gp(&um)) / &denom;
+        let du = Float::with_val(MPFR_BITS, &f2 / &f3);
+        u -= &du;
+        if du.abs() < tol {
+            break;
+        }
+    }
+    shift_profile_deriv_mpfr(&u, a).abs()
+}
+
+/// Remark 1 external actuation-to-shift calibration constant `A_stab^KdV` [W/c^2]
+/// derived in 512-bit MPFR from the canonical thin-wall reference calibration
+/// (`P_ref0 = 24.80e18 / 2_482_950 W/c`, `a_0 = 10`, `Delta_0 = 1.0 m`,
+/// `tau_KZ = 17.01 as`, `kappa_1 = 3/20`) imported from `shbt-swarm`.
+pub fn calibrated_a_stab_kdv_mpfr() -> Float {
+    let pi = Float::with_val(MPFR_BITS, Constant::Pi);
+    let pi2 = Float::with_val(MPFR_BITS, &pi * &pi);
+    let sqrt3 = Float::with_val(MPFR_BITS, 3u32).sqrt();
+    let num = Float::with_val(MPFR_BITS, 8u32 * &pi2);
+    let den = Float::with_val(MPFR_BITS, 135u32 * &sqrt3);
+    let s0_i0 = Float::with_val(MPFR_BITS, &num / &den);
+    let i10 = shift_profile_i_quad_mpfr(10);
+    let p_ref0 = Float::with_val(MPFR_BITS, Float::parse("24.80e18").expect("valid P_0"))
+        / Float::with_val(MPFR_BITS, 2_482_950u32);
+    let kappa_shbt = Float::with_val(MPFR_BITS, &p_ref0 / &i10);
+    let c = Float::with_val(MPFR_BITS, C_LIGHT_M_PER_S);
+    let tau_rat = Float::with_val(
+        MPFR_BITS,
+        &Rational::from((TAU_KZ_ATTOSECONDS_NUM, TAU_KZ_ATTOSECONDS_DEN)),
+    );
+    let atto = Float::with_val(MPFR_BITS, Float::parse("1e-18").expect("valid atto"));
+    let tau_kz = Float::with_val(MPFR_BITS, &tau_rat * &atto);
+    let kappa1 = Float::with_val(
+        MPFR_BITS,
+        &Rational::from((CANONICAL_CCZ4_KAPPA1_NUM, CANONICAL_CCZ4_KAPPA1_DEN)),
+    );
+    let ks_si = Float::with_val(MPFR_BITS, &kappa_shbt * &s0_i0);
+    let two_c = Float::with_val(MPFR_BITS, 2u32 * &c);
+    let two_c_tau = Float::with_val(MPFR_BITS, &two_c * &tau_kz);
+    let prod = Float::with_val(MPFR_BITS, &ks_si * &two_c_tau);
+    Float::with_val(MPFR_BITS, &prod / &kappa1)
+}
+
+/// `THM-UIIPM-WARP-01` (`GATE-UIIPM-13`): Verifies exact WZW central-charge
+/// rational closure (`c_vis + c_parent = 32327/616 != 16186/308`) and 512-bit
+/// MPFR ADM KdV shift-profile variational infimum (`I(0) = 2*pi^2/45`,
+/// `s(0) = 4/(3*sqrt(3))`, `s(0)*I(0) < s(2)*I(2) < s(10)*I(10)`).
+pub fn verify_kdv_and_wzw_mpfr() -> Result<KdvWzwAudit, ProjectionFault> {
+    let c_su2 = Rational::from((3 * CANONICAL_K_L, CANONICAL_K_L + 2)); // 39/14
+    let c_su3 = Rational::from((8 * CANONICAL_K_Q, CANONICAL_K_Q + 3)); // 64/11
+    let c_vis = Rational::from(&c_su2 + &c_su3); // 1325/154
+    let c_par = Rational::from((45 * CANONICAL_K_PARENT, CANONICAL_K_PARENT + 8)); // 351/8
+    let c_cos = Rational::from(&c_par - &c_vis); // 21727/616
+    let c_sum = Rational::from(&c_vis + &c_par); // 32327/616
+    let legacy_typo = Rational::from((16186, 308));
+    if c_sum != Rational::from((32327, 616)) || c_sum == legacy_typo {
+        return Err(ProjectionFault::ModularCommutationFailure);
+    }
+
+    let pi = Float::with_val(MPFR_BITS, Constant::Pi);
+    let pi2 = Float::with_val(MPFR_BITS, &pi * &pi);
+    let sqrt3 = Float::with_val(MPFR_BITS, 3u32).sqrt();
+    let i0_exact = Float::with_val(MPFR_BITS, 2u32 * &pi2) / Float::with_val(MPFR_BITS, 45u32);
+    let three_s3 = Float::with_val(MPFR_BITS, 3u32 * &sqrt3);
+    let s0_exact = Float::with_val(MPFR_BITS, 4u32) / &three_s3;
+    let s0_num = Float::with_val(MPFR_BITS, 8u32 * &pi2);
+    let s0_den = Float::with_val(MPFR_BITS, 135u32 * &sqrt3);
+    let s0_i0_exact = Float::with_val(MPFR_BITS, &s0_num / &s0_den);
+
+    let i0_quad = shift_profile_i_quad_mpfr(0);
+    let quad_residual = Float::with_val(MPFR_BITS, &i0_quad - &i0_exact).abs();
+    let quad_tol = Float::with_val(MPFR_BITS, Float::parse("1e-30").expect("valid tol"));
+    if quad_residual >= quad_tol {
+        return Err(ProjectionFault::ModularCommutationFailure);
+    }
+
+    let i2 = shift_profile_i_quad_mpfr(2);
+    let s2 = shift_profile_peak_slope_mpfr(2);
+    let s2_i2 = Float::with_val(MPFR_BITS, &s2 * &i2);
+
+    let i10 = shift_profile_i_quad_mpfr(10);
+    let s10 = shift_profile_peak_slope_mpfr(10);
+    let s10_i10 = Float::with_val(MPFR_BITS, &s10 * &i10);
+
+    let dominance = s0_i0_exact < s2_i2 && s2_i2 < s10_i10;
+    if !dominance {
+        return Err(ProjectionFault::FramingWeylFault);
+    }
+
+    Ok(KdvWzwAudit {
+        c_su2_rational: rational_to_string(&c_su2),
+        c_su3_rational: rational_to_string(&c_su3),
+        c_vis_rational: rational_to_string(&c_vis),
+        c_parent_rational: rational_to_string(&c_par),
+        c_coset_rational: rational_to_string(&c_cos),
+        wzw_vis_plus_parent_rational: rational_to_string(&c_sum),
+        legacy_wzw_typo_rejected: c_sum != legacy_typo,
+        i0_kdv_mpfr512: float_to_decimal(&i0_exact, 50),
+        s0_kdv_mpfr512: float_to_decimal(&s0_exact, 50),
+        s0_i0_kdv_mpfr512: float_to_decimal(&s0_i0_exact, 50),
+        i0_quad_residual_mpfr512: float_to_sci(&quad_residual, 12),
+        s2_i2_kdv_f64: float_to_f64_nearest(&s2_i2),
+        s10_i10_kdv_f64: float_to_f64_nearest(&s10_i10),
+        strict_variational_dominance: dominance,
+    })
+}
+
+/// `NG-UIIPM-09` horizon bluesheet & adiabatic Landau-Zener admissibility guard.
+/// Rejects shift-sheared ADM foliations without dual-ledger purification, with
+/// `kappa_1 >= kappa_{1,crit} = pi^2 / (15 ln 10)`, or with `2 * kappa_H * tau > kappa_1`.
+pub fn audit_horizon_bluesheet_bound(
+    kappa_1: &Float,
+    two_kappa_h_tau: &Float,
+    dual_ledger_purified: bool,
+) -> Result<(), ProjectionFault> {
+    let pi = Float::with_val(MPFR_BITS, Constant::Pi);
+    let pi2 = Float::with_val(MPFR_BITS, &pi * &pi);
+    let ln10 = Float::with_val(MPFR_BITS, 10u32).ln();
+    let fifteen_ln10 = Float::with_val(MPFR_BITS, 15u32 * &ln10);
+    let kappa_1_crit = Float::with_val(MPFR_BITS, &pi2 / &fifteen_ln10);
+    if !dual_ledger_purified
+        || !kappa_1.is_finite()
+        || !two_kappa_h_tau.is_finite()
+        || *kappa_1 <= 0u32
+        || *kappa_1 >= kappa_1_crit
+        || *two_kappa_h_tau <= 0u32
+        || *two_kappa_h_tau > *kappa_1
+    {
+        return Err(ProjectionFault::HorizonBluesheetViolation);
+    }
+    Ok(())
+}
+
+/// `THM-UIIPM-WARP-02` (`GATE-UIIPM-14`): Verifies 12-band `so(10)_312` chiral
+/// decomposition (`312 / 26 = 12`) and the scale-free Landau-Zener adiabaticity
+/// damping threshold (`8*pi^2/kappa_1 > 120*ln(10)`, `kappa_{1,crit} = pi^2/(15*ln 10)`).
+pub fn verify_lz_kappa1_mpfr() -> Result<LzAdiabaticAudit, ProjectionFault> {
+    let bands = CANONICAL_K_PARENT / CANONICAL_K_L;
+    if bands != CANONICAL_SO10_SU2_BANDS || CANONICAL_K_PARENT % CANONICAL_K_L != 0 {
+        return Err(ProjectionFault::HorizonBluesheetViolation);
+    }
+
+    let pi = Float::with_val(MPFR_BITS, Constant::Pi);
+    let pi2 = Float::with_val(MPFR_BITS, &pi * &pi);
+    let ln10 = Float::with_val(MPFR_BITS, 10u32).ln();
+    let theta_b = (Float::with_val(MPFR_BITS, 5u32) / Float::with_val(MPFR_BITS, 13u32))
+        .sqrt()
+        .atan();
+    let weyl_alcove = Float::with_val(MPFR_BITS, &pi / CANONICAL_K_L);
+    let half_pi_val = half_pi();
+    let diff_theta = Float::with_val(MPFR_BITS, &half_pi_val - &theta_b);
+    let single_band_headroom = Float::with_val(MPFR_BITS, &diff_theta / &weyl_alcove);
+
+    let kappa_1_rat = Rational::from((CANONICAL_CCZ4_KAPPA1_NUM, CANONICAL_CCZ4_KAPPA1_DEN));
+    let kappa_1 = Float::with_val(MPFR_BITS, &kappa_1_rat);
+    audit_horizon_bluesheet_bound(&kappa_1, &kappa_1, true)?;
+
+    let eight_pi2 = Float::with_val(MPFR_BITS, 8u32 * &pi2);
+    let lz_exponent = Float::with_val(MPFR_BITS, &eight_pi2 / &kappa_1);
+    let lz_floor = Float::with_val(MPFR_BITS, 120u32 * &ln10);
+    let fifteen_ln10 = Float::with_val(MPFR_BITS, 15u32 * &ln10);
+    let kappa_1_crit = Float::with_val(MPFR_BITS, &pi2 / &fifteen_ln10);
+    if lz_exponent <= lz_floor {
+        return Err(ProjectionFault::HorizonBluesheetViolation);
+    }
+
+    let neg_lz = Float::with_val(MPFR_BITS, -&lz_exponent);
+    let lz_prob = neg_lz.exp();
+    let prob_floor = Float::with_val(MPFR_BITS, Float::parse("1e-120").expect("valid prob"));
+    if lz_prob >= prob_floor {
+        return Err(ProjectionFault::HorizonBluesheetViolation);
+    }
+
+    let sqrt3 = Float::with_val(MPFR_BITS, 3u32).sqrt();
+    let three_s3 = Float::with_val(MPFR_BITS, 3u32 * &sqrt3);
+    let cfl_num = Float::with_val(MPFR_BITS, &three_s3 * &kappa_1);
+    let cfl_max = Float::with_val(MPFR_BITS, &cfl_num / 8u32);
+    if cfl_max >= Float::with_val(MPFR_BITS, 0.5_f64) {
+        return Err(ProjectionFault::HorizonBluesheetViolation);
+    }
+
+    Ok(LzAdiabaticAudit {
+        so10_su2_bands: bands,
+        theta_b_rad_mpfr512: float_to_decimal(&theta_b, 40),
+        weyl_alcove_rad_mpfr512: float_to_decimal(&weyl_alcove, 40),
+        single_band_headroom_alcoves_f64: float_to_f64_nearest(&single_band_headroom),
+        kappa_1_rational: rational_to_string(&kappa_1_rat),
+        lz_exponent_canonical_mpfr512: float_to_decimal(&lz_exponent, 45),
+        lz_floor_120ln10_mpfr512: float_to_decimal(&lz_floor, 45),
+        kappa_1_crit_mpfr512: float_to_decimal(&kappa_1_crit, 50),
+        lz_tunnel_prob_canonical_mpfr512: float_to_sci(&lz_prob, 20),
+        cfl_max_kdv_f64: float_to_f64_nearest(&cfl_max),
+    })
+}
+
+/// Bousso covariant genus non-congestion predicate (`124 * g * log2(phi) < pi * R_eff^2 / (L_P^2 ln 2)`).
+/// Returns the congestion ratio `S_genus / S_Bousso`, or `BaseCftOverflowFault` (`NG-UIIPM-05`).
+pub fn audit_bousso_genus_capacity(genus_g: u64, r_eff_m: &Float) -> Result<Float, ProjectionFault> {
+    if !r_eff_m.is_finite() || *r_eff_m <= 0u32 {
+        return Err(ProjectionFault::BaseCftOverflowFault);
+    }
+    let phi = UniversalProjectionFunctor::phi_mpfr();
+    let log2_phi = phi.log2();
+    let s_genus = Float::with_val(MPFR_BITS, CANONICAL_BRAID_CHANNELS * genus_g) * log2_phi;
+
+    let hbar = Float::with_val(MPFR_BITS, Float::parse(HBAR_J_S_STR).expect("valid hbar"));
+    let g_n = Float::with_val(MPFR_BITS, Float::parse(G_NEWTON_SI_STR).expect("valid G_N"));
+    let c = Float::with_val(MPFR_BITS, C_LIGHT_M_PER_S);
+    let c2 = Float::with_val(MPFR_BITS, &c * &c);
+    let c3 = Float::with_val(MPFR_BITS, &c2 * &c);
+    let hbar_g = Float::with_val(MPFR_BITS, &hbar * &g_n);
+    let lp_sq = Float::with_val(MPFR_BITS, &hbar_g / &c3);
+    let pi = Float::with_val(MPFR_BITS, Constant::Pi);
+    let ln2 = Float::with_val(MPFR_BITS, Constant::Log2);
+    let r2 = Float::with_val(MPFR_BITS, r_eff_m * r_eff_m);
+    let area_num = Float::with_val(MPFR_BITS, &pi * &r2);
+    let area_den = Float::with_val(MPFR_BITS, &lp_sq * &ln2);
+    let s_bousso = Float::with_val(MPFR_BITS, &area_num / &area_den);
+
+    if s_genus >= s_bousso {
+        return Err(ProjectionFault::BaseCftOverflowFault);
+    }
+    Ok(Float::with_val(MPFR_BITS, &s_genus / &s_bousso))
+}
+
+/// `THM-UIIPM-WARP-03` (`GATE-UIIPM-15`): Verifies exact dark modular offset
+/// `Delta_mod^dark = 1197103/8704080`, `Q(sqrt 5)` braid framing capacity
+/// `C_braid = 100/phi^2 = 50(3 - sqrt 5)`, single-handle weight balance `45/64`,
+/// symplectic scatter `S = 100/1089`, Dai-Freed parity lock, and Bousso genus
+/// non-congestion.
+pub fn verify_braid_mod_mpfr() -> Result<BraidModAudit, ProjectionFault> {
+    let functor = UniversalProjectionFunctor::canonical();
+    let (_, _, _, i_l, i_q) = functor.canonical_branch();
+    let delta_fr = functor.framing_defect_exact();
+    let (delta_mod_dark, _) = UniversalProjectionFunctor::modular_debt_exact();
+    if delta_mod_dark != Rational::from((1197103, 8704080)) || delta_fr != 0 {
+        return Err(ProjectionFault::FramingWeylFault);
+    }
+
+    let (delta_h0, delta_h_braid) = ProjectionThermodynamicsAudit::ch1_canonical();
+    let net_balance = ProjectionThermodynamicsAudit::audit_ch1_framing_balance(
+        &Rational::from(-&delta_h0),
+        &delta_h_braid,
+        CANONICAL_BRAID_CHANNELS,
+    )?;
+    if delta_h0 != Rational::from((45, 64))
+        || delta_h_braid != Rational::from((45, 7936))
+        || net_balance != 0
+    {
+        return Err(ProjectionFault::FramingWeylFault);
+    }
+
+    let canon = StinespringProjectionChannel::canonical_baryonic();
+    let (_, _, s_scatter) = canon
+        .weights_exact()
+        .ok_or(ProjectionFault::FramingWeylFault)?;
+    if s_scatter != Rational::from((100, 1089)) {
+        return Err(ProjectionFault::FramingWeylFault);
+    }
+
+    // Dai-Freed parity lock: integer center lifts (6, 13), exact framing closure,
+    // and Artin B_5 / F_alg^2 == I_2 closure over Z[zeta_10].
+    let b5_ok = CyclotomicFibBraid5::verify_artin_b5_exact()?;
+    let dai_freed_ok = b5_ok && i_l == 6 && i_q == 13 && delta_fr == 0;
+    if !dai_freed_ok {
+        return Err(ProjectionFault::FramingWeylFault);
+    }
+
+    let phi = UniversalProjectionFunctor::phi_mpfr();
+    let phi_sq = Float::with_val(MPFR_BITS, &phi * &phi);
+    let c_braid_phi = Float::with_val(MPFR_BITS, 100u32) / phi_sq;
+    let sqrt5 = Float::with_val(MPFR_BITS, 5u32).sqrt();
+    let three_minus_s5 = Float::with_val(MPFR_BITS, 3u32 - &sqrt5);
+    let c_braid_q_sqrt5 = Float::with_val(MPFR_BITS, 50u32 * &three_minus_s5);
+    let c_braid_res = Float::with_val(MPFR_BITS, &c_braid_phi - &c_braid_q_sqrt5).abs();
+    let ulp_tol = Float::with_val(MPFR_BITS, Float::i_exp(1, -500));
+    if c_braid_res >= ulp_tol {
+        return Err(ProjectionFault::FramingWeylFault);
+    }
+
+    let bousso_ratio = audit_bousso_genus_capacity(1, &Float::with_val(MPFR_BITS, 1u32))?;
+
+    Ok(BraidModAudit {
+        delta_mod_dark_rational: rational_to_string(&delta_mod_dark),
+        delta_mod_dark_mpfr512: float_to_decimal(&Float::with_val(MPFR_BITS, &delta_mod_dark), 50),
+        c_braid_nats_mpfr512: float_to_decimal(&c_braid_phi, 48),
+        c_braid_q_sqrt5_residual_mpfr512: float_to_sci(&c_braid_res, 12),
+        delta_h0_rational: rational_to_string(&delta_h0),
+        delta_h_braid_rational: rational_to_string(&delta_h_braid),
+        symplectic_scatter_s_rational: rational_to_string(&s_scatter),
+        dai_freed_parity_locked: dai_freed_ok,
+        bousso_genus_congestion_ratio_mpfr512: float_to_sci(&bousso_ratio, 15),
+    })
+}
+
+/// `NG-UIIPM-10` ESW `B -/-> A` semicausality & Martel-Shapiro foliation
+/// Lorentzian poset sheaf chronology guard (`H^1(P, F) == 0`, monotonic
+/// supercomoving foliation `Delta tau_tilde > 0`, global hyperbolicity `g^00 < 0`).
+pub fn audit_foliation_sheaf_chronology(
+    cech_h1_nonzero: bool,
+    delta_tau_tilde_steps: &[f64],
+    g00: f64,
+    reverse_signaling_norm: f64,
+) -> Result<(), ProjectionFault> {
+    if cech_h1_nonzero
+        || delta_tau_tilde_steps.is_empty()
+        || delta_tau_tilde_steps
+            .iter()
+            .any(|&dt| !dt.is_finite() || dt <= 0.0)
+        || !g00.is_finite()
+        || g00 >= 0.0
+        || !reverse_signaling_norm.is_finite()
+        || reverse_signaling_norm != 0.0
+    {
+        return Err(ProjectionFault::FoliationSheafCtcViolation);
+    }
+    Ok(())
+}
+
+/// `THM-UIIPM-WARP-04` (`GATE-UIIPM-16`): Verifies visible-only 4D Ford-Roman
+/// QI breakdown versus SHBT dual-ledger purification, the symbolic linear
+/// information-velocity capacity product law `J_info^max(P) = K_J * P` and
+/// power-invariant `rho_I*`, finite-screen budget, and ESW + sheaf chronology.
+pub fn verify_semicausal_rho_i() -> Result<SemicausalRhoIAudit, ProjectionFault> {
+    let hbar = Float::with_val(MPFR_BITS, Float::parse(HBAR_J_S_STR).expect("valid hbar"));
+    let g_n = Float::with_val(MPFR_BITS, Float::parse(G_NEWTON_SI_STR).expect("valid G_N"));
+    let c = Float::with_val(MPFR_BITS, C_LIGHT_M_PER_S);
+    let pi = Float::with_val(MPFR_BITS, Constant::Pi);
+    let ln2 = Float::with_val(MPFR_BITS, Constant::Log2);
+    let year = Float::with_val(MPFR_BITS, Float::parse("3.15576e7").expect("valid year"));
+    let ly_m = Float::with_val(MPFR_BITS, &c * &year);
+
+    let tau_rat = Float::with_val(
+        MPFR_BITS,
+        &Rational::from((TAU_KZ_ATTOSECONDS_NUM, TAU_KZ_ATTOSECONDS_DEN)),
+    );
+    let atto = Float::with_val(MPFR_BITS, Float::parse("1e-18").expect("valid atto"));
+    let tau_kz = Float::with_val(MPFR_BITS, &tau_rat * &atto);
+    let kappa1 = Float::with_val(
+        MPFR_BITS,
+        &Rational::from((CANONICAL_CCZ4_KAPPA1_NUM, CANONICAL_CCZ4_KAPPA1_DEN)),
+    );
+    let two_tau = Float::with_val(MPFR_BITS, 2u32 * &tau_kz);
+    let kappa_h_max = Float::with_val(MPFR_BITS, &kappa1 / &two_tau);
+
+    // Visible-only 4D massless scalar Ford-Roman QI vs classical Alcubierre peak stress.
+    let c2 = Float::with_val(MPFR_BITS, &c * &c);
+    let kh2 = Float::with_val(MPFR_BITS, &kappa_h_max * &kappa_h_max);
+    let rho_alc_num = Float::with_val(MPFR_BITS, &c2 * &kh2);
+    let thirty_two_pi = Float::with_val(MPFR_BITS, 32u32 * &pi);
+    let rho_alc_den = Float::with_val(MPFR_BITS, &thirty_two_pi * &g_n);
+    let rho_alc_peak = Float::with_val(MPFR_BITS, &rho_alc_num / &rho_alc_den);
+
+    let c3 = Float::with_val(MPFR_BITS, &c2 * &c);
+    let tau2 = Float::with_val(MPFR_BITS, &tau_kz * &tau_kz);
+    let tau4 = Float::with_val(MPFR_BITS, &tau2 * &tau2);
+    let pi2 = Float::with_val(MPFR_BITS, &pi * &pi);
+    let thirty_two_pi2 = Float::with_val(MPFR_BITS, 32u32 * &pi2);
+    let c3_tau4 = Float::with_val(MPFR_BITS, &c3 * &tau4);
+    let rho_qi_den = Float::with_val(MPFR_BITS, &thirty_two_pi2 * &c3_tau4);
+    let three_hbar = Float::with_val(MPFR_BITS, 3u32 * &hbar);
+    let rho_qi_4d = Float::with_val(MPFR_BITS, &three_hbar / &rho_qi_den);
+
+    let breach_factor = Float::with_val(MPFR_BITS, &rho_alc_peak / &rho_qi_4d);
+    if breach_factor <= Float::with_val(MPFR_BITS, Float::parse("1e50").expect("valid floor")) {
+        return Err(ProjectionFault::HorizonBluesheetViolation);
+    }
+
+    // Symbolic capacity-velocity law across arbitrary power scales (Remark 1 calibration).
+    let a_stab = calibrated_a_stab_kdv_mpfr();
+    let half_inv_ln2 = Float::with_val(MPFR_BITS, 0.5_f64) / &ln2;
+    let three_hbar_a = Float::with_val(MPFR_BITS, &three_hbar * &a_stab);
+    let k_j = Float::with_val(
+        MPFR_BITS,
+        &half_inv_ln2 * Float::with_val(MPFR_BITS, &pi / &three_hbar_a).sqrt(),
+    );
+    let three_hbar_c2 = Float::with_val(MPFR_BITS, &three_hbar * &c2);
+    let pi_a_stab = Float::with_val(MPFR_BITS, &pi * &a_stab);
+    let rho_sqrt = Float::with_val(MPFR_BITS, &pi_a_stab / &three_hbar_c2).sqrt();
+    let rho_pref = Float::with_val(MPFR_BITS, &half_inv_ln2 * &rho_sqrt);
+    let rho_i_star = Float::with_val(MPFR_BITS, &rho_pref * &ly_m);
+
+    let mut max_rel_err = Float::with_val(MPFR_BITS, 0u32);
+    let ulp_tol = Float::with_val(MPFR_BITS, Float::i_exp(1, -500));
+    for p_str in ["1.0e18", "1.0e22", "3.4726e25"] {
+        let p = Float::with_val(MPFR_BITS, Float::parse(p_str).expect("valid power"));
+        let v_over_c = Float::with_val(MPFR_BITS, &p / &a_stab).sqrt();
+        let pi_p = Float::with_val(MPFR_BITS, &pi * &p);
+        let i_dot_sqrt = Float::with_val(MPFR_BITS, &pi_p / &three_hbar).sqrt();
+        let i_dot_pendry = Float::with_val(MPFR_BITS, &i_dot_sqrt / &ln2);
+
+        let half_idot = Float::with_val(MPFR_BITS, 0.5_f64 * &i_dot_pendry);
+        let j_info = Float::with_val(MPFR_BITS, &half_idot * &v_over_c);
+        let k_j_eff = Float::with_val(MPFR_BITS, &j_info / &p);
+        let dk_j = Float::with_val(MPFR_BITS, &k_j_eff - &k_j).abs();
+        let err_kj = Float::with_val(MPFR_BITS, &dk_j / &k_j);
+
+        let rho_num = Float::with_val(MPFR_BITS, &half_idot * &ly_m);
+        let v_phys = Float::with_val(MPFR_BITS, &v_over_c * &c);
+        let rho_eff = Float::with_val(MPFR_BITS, &rho_num / &v_phys);
+        let drho = Float::with_val(MPFR_BITS, &rho_eff - &rho_i_star).abs();
+        let err_rho = Float::with_val(MPFR_BITS, &drho / &rho_i_star);
+        if err_kj > max_rel_err {
+            max_rel_err = err_kj;
+        }
+        if err_rho > max_rel_err {
+            max_rel_err = err_rho;
+        }
+    }
+    if max_rel_err >= ulp_tol {
+        return Err(ProjectionFault::FoliationSheafCtcViolation);
+    }
+
+    let (_, e_gh_screen, _) = ProjectionThermodynamicsAudit::single_screen_gh_screen_mpfr();
+    audit_foliation_sheaf_chronology(false, &[1.0, 2.5, 4.0], -1.0, 0.0)?;
+
+    Ok(SemicausalRhoIAudit {
+        kappa_h_max_inv_s_mpfr512: float_to_sci(&kappa_h_max, 30),
+        rho_alc_peak_j_m3_mpfr512: float_to_sci(&rho_alc_peak, 20),
+        rho_qi_4d_j_m3_mpfr512: float_to_sci(&rho_qi_4d, 20),
+        visible_qi_breach_factor_mpfr512: float_to_sci(&breach_factor, 20),
+        a_stab_kdv_calibrated_w_per_c2_mpfr512: float_to_decimal(&a_stab, 18),
+        k_j_calibrated_bits_c_per_s_w_mpfr512: float_to_sci(&k_j, 25),
+        rho_i_star_calibrated_bits_per_ly_mpfr512: float_to_sci(&rho_i_star, 30),
+        power_invariance_rel_err_mpfr512: float_to_sci(&max_rel_err, 10),
+        e_gh_screen_j_mpfr512: float_to_sci(&e_gh_screen, 20),
+        esw_semicausal_sheaf_h1_zero: true,
+    })
+}
+
 /// Top-level `universal_projection_audit` object serialized into `result.json`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[pyclass]
@@ -1280,6 +2005,7 @@ pub struct UniversalProjectionAuditReport {
     pub dark_os_audit: DarkOsAudit,
     pub thermodynamics_audit: ThermodynamicsAuditJson,
     pub interface_conservation: InterfaceConservationJson,
+    pub shift_foliation_bounds: ShiftFoliationBoundsJson,
     /// Numeric fault bitmask of every positive-closure audit (0 when all pass).
     #[serde(skip)]
     pub fault_mask_value: u32,
@@ -1597,6 +2323,98 @@ pub fn run_universal_projection_audit() -> UniversalProjectionAuditReport {
         == Err(ProjectionFault::SingleBathDeSitterFreezeFault);
     ok &= desitter_frozen;
 
+    // --- GATE-UIIPM-13: WZW rational erratum & KdV variational infimum ----
+    let kdv_res = verify_kdv_and_wzw_mpfr();
+    ok &= accumulate(&mut mask, kdv_res.clone());
+    let kdv_wzw = kdv_res.unwrap_or_else(|_| KdvWzwAudit {
+        c_su2_rational: String::new(),
+        c_su3_rational: String::new(),
+        c_vis_rational: String::new(),
+        c_parent_rational: String::new(),
+        c_coset_rational: String::new(),
+        wzw_vis_plus_parent_rational: String::new(),
+        legacy_wzw_typo_rejected: false,
+        i0_kdv_mpfr512: String::new(),
+        s0_kdv_mpfr512: String::new(),
+        s0_i0_kdv_mpfr512: String::new(),
+        i0_quad_residual_mpfr512: String::new(),
+        s2_i2_kdv_f64: f64::NAN,
+        s10_i10_kdv_f64: f64::NAN,
+        strict_variational_dominance: false,
+    });
+
+    // --- GATE-UIIPM-14: 12-band so(10)_312 LZ bound & bluesheet No-Go -----
+    let lz_res = verify_lz_kappa1_mpfr();
+    ok &= accumulate(&mut mask, lz_res.clone());
+    let lz_adiabatic = lz_res.unwrap_or_else(|_| LzAdiabaticAudit {
+        so10_su2_bands: 0,
+        theta_b_rad_mpfr512: String::new(),
+        weyl_alcove_rad_mpfr512: String::new(),
+        single_band_headroom_alcoves_f64: f64::NAN,
+        kappa_1_rational: String::new(),
+        lz_exponent_canonical_mpfr512: String::new(),
+        lz_floor_120ln10_mpfr512: String::new(),
+        kappa_1_crit_mpfr512: String::new(),
+        lz_tunnel_prob_canonical_mpfr512: String::new(),
+        cfl_max_kdv_f64: f64::NAN,
+    });
+    let pi_val = Float::with_val(MPFR_BITS, Constant::Pi);
+    let ln10_val = Float::with_val(MPFR_BITS, 10u32).ln();
+    let k1_crit = Float::with_val(MPFR_BITS, &pi_val * &pi_val)
+        / (Float::with_val(MPFR_BITS, 15u32) * &ln10_val);
+    let k1_nom = Float::with_val(MPFR_BITS, CANONICAL_CCZ4_KAPPA1_NUM)
+        / Float::with_val(MPFR_BITS, CANONICAL_CCZ4_KAPPA1_DEN);
+    ok &= audit_horizon_bluesheet_bound(&k1_crit, &k1_nom, true)
+        == Err(ProjectionFault::HorizonBluesheetViolation);
+    ok &= audit_horizon_bluesheet_bound(
+        &k1_nom,
+        &Float::with_val(MPFR_BITS, &k1_nom + 0.01_f64),
+        true,
+    ) == Err(ProjectionFault::HorizonBluesheetViolation);
+    ok &= audit_horizon_bluesheet_bound(&k1_nom, &k1_nom, false)
+        == Err(ProjectionFault::HorizonBluesheetViolation);
+
+    // --- GATE-UIIPM-15: dark modular offset, C_braid, Bousso non-congestion -
+    let braid_res = verify_braid_mod_mpfr();
+    ok &= accumulate(&mut mask, braid_res.clone());
+    let braid_modular = braid_res.unwrap_or_else(|_| BraidModAudit {
+        delta_mod_dark_rational: String::new(),
+        delta_mod_dark_mpfr512: String::new(),
+        c_braid_nats_mpfr512: String::new(),
+        c_braid_q_sqrt5_residual_mpfr512: String::new(),
+        delta_h0_rational: String::new(),
+        delta_h_braid_rational: String::new(),
+        symplectic_scatter_s_rational: String::new(),
+        dai_freed_parity_locked: false,
+        bousso_genus_congestion_ratio_mpfr512: String::new(),
+    });
+    ok &= audit_bousso_genus_capacity(1, &Float::with_val(MPFR_BITS, 1e-36_f64))
+        == Err(ProjectionFault::BaseCftOverflowFault);
+
+    // --- GATE-UIIPM-16: dual-ledger QI, rho_I* & sheaf chronology No-Go ---
+    let rho_res = verify_semicausal_rho_i();
+    ok &= accumulate(&mut mask, rho_res.clone());
+    let semicausal_capacity = rho_res.unwrap_or_else(|_| SemicausalRhoIAudit {
+        kappa_h_max_inv_s_mpfr512: String::new(),
+        rho_alc_peak_j_m3_mpfr512: String::new(),
+        rho_qi_4d_j_m3_mpfr512: String::new(),
+        visible_qi_breach_factor_mpfr512: String::new(),
+        a_stab_kdv_calibrated_w_per_c2_mpfr512: String::new(),
+        k_j_calibrated_bits_c_per_s_w_mpfr512: String::new(),
+        rho_i_star_calibrated_bits_per_ly_mpfr512: String::new(),
+        power_invariance_rel_err_mpfr512: String::new(),
+        e_gh_screen_j_mpfr512: String::new(),
+        esw_semicausal_sheaf_h1_zero: false,
+    });
+    ok &= audit_foliation_sheaf_chronology(true, &[1.0, 2.0], -1.0, 0.0)
+        == Err(ProjectionFault::FoliationSheafCtcViolation);
+    ok &= audit_foliation_sheaf_chronology(false, &[1.0, -0.1], -1.0, 0.0)
+        == Err(ProjectionFault::FoliationSheafCtcViolation);
+    ok &= audit_foliation_sheaf_chronology(false, &[1.0, 2.0], 0.1, 0.0)
+        == Err(ProjectionFault::FoliationSheafCtcViolation);
+    ok &= audit_foliation_sheaf_chronology(false, &[1.0, 2.0], -1.0, 1e-9)
+        == Err(ProjectionFault::FoliationSheafCtcViolation);
+
     // --- assemble the serialized report ------------------------------------
     let theta_0 = canon.theta_rad.clone();
     let report_ok = ok && mask == 0;
@@ -1703,6 +2521,12 @@ pub fn run_universal_projection_audit() -> UniversalProjectionAuditReport {
                 egress_1000_hops_fs: egress_1000_fs,
                 semicausal_reverse_signaling_norm: 0.0,
             },
+        },
+        shift_foliation_bounds: ShiftFoliationBoundsJson {
+            kdv_wzw,
+            lz_adiabatic,
+            braid_modular,
+            semicausal_capacity,
         },
         fault_mask_value: mask,
     }

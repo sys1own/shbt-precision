@@ -78,24 +78,27 @@ mod tests {
 }
 
 // ============================================================================
-// UIIPM machine-checked invariant gates (GATE-UIIPM-01 .. GATE-UIIPM-12).
+// UIIPM machine-checked invariant gates (GATE-UIIPM-01 .. GATE-UIIPM-16).
 //
 // Universal Invariant Information Projection Mechanics: every positive closure
-// assertion is paired with the adversarial No-Go refutation (NG-UIIPM-01..08)
+// assertion is paired with the adversarial No-Go refutation (NG-UIIPM-01..10)
 // asserting the exact `ProjectionFault` variant.  Exact rationals use
 // `rug::Rational`; transcendental observables use 512-bit MPFR.
 //
-// Crosswalk: main.pdf Sec. 7.2 / Appendix D / Sec. 12;
+// Crosswalk: main.pdf Sec. 7.2 / Appendix G / Sec. 12.4;
 // src/shbt/projection_invariants.rs; result.json: universal_projection_audit.*
 // ============================================================================
 #[cfg(test)]
 mod uiipm_gates {
     use rug::{Float, Rational};
     use shbt_simulator::shbt::{
-        run_universal_projection_audit, CobordismCausalityClass, CrtDualRingAudit,
-        CyclotomicFibBraid5, InterfaceComputeConservationAudit, ProjectionAuditCAbi,
-        ProjectionFault, ProjectionRegime, ProjectionThermodynamicsAudit,
-        StinespringProjectionChannel, UniversalProjectionFunctor, Zeta10Int, CONDUCTOR_IDEMPOTENTS,
+        audit_bousso_genus_capacity, audit_foliation_sheaf_chronology,
+        audit_horizon_bluesheet_bound, run_universal_projection_audit, verify_braid_mod_mpfr,
+        verify_kdv_and_wzw_mpfr, verify_lz_kappa1_mpfr, verify_semicausal_rho_i,
+        CobordismCausalityClass, CrtDualRingAudit, CyclotomicFibBraid5,
+        InterfaceComputeConservationAudit, ProjectionAuditCAbi, ProjectionFault,
+        ProjectionRegime, ProjectionThermodynamicsAudit, StinespringProjectionChannel,
+        UniversalProjectionFunctor, Zeta10Int, CANONICAL_SO10_SU2_BANDS, CONDUCTOR_IDEMPOTENTS,
         CONDUCTOR_IDEMPOTENT_SUM, CONDUCTOR_LANES, D_COND, MPFR_BITS, N_PRIM_DARK,
     };
 
@@ -443,9 +446,148 @@ mod uiipm_gates {
             ProjectionThermodynamicsAudit::audit_asymptotic_desitter(1.0, 1.0, 1e-30),
             Err(ProjectionFault::SingleBathDeSitterFreezeFault)
         );
-        // Finite-screen depletion time ~ 6.35e36 yr.
+        // Finite-screen depletion time ~ 6.3518e36 yr (full-precision T_GH(N_sat)).
         let yr = ProjectionThermodynamicsAudit::single_screen_gh_depletion_years();
-        assert!((yr / 6.3517e36 - 1.0).abs() < 1e-4);
+        assert!((yr / 6.3518e36 - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn gate_uiipm_13_kdv_variational_infimum_and_wzw_rational_lock() {
+        let audit = verify_kdv_and_wzw_mpfr().expect("GATE-UIIPM-13 positive closure");
+        assert_eq!(audit.c_su2_rational, "39/14");
+        assert_eq!(audit.c_su3_rational, "64/11");
+        assert_eq!(audit.c_vis_rational, "1325/154");
+        assert_eq!(audit.c_parent_rational, "351/8");
+        assert_eq!(audit.c_coset_rational, "21727/616");
+        assert_eq!(audit.wzw_vis_plus_parent_rational, "32327/616");
+        assert!(audit.legacy_wzw_typo_rejected);
+        assert_ne!(q(32327, 616), q(16186, 308));
+        assert!(audit
+            .i0_kdv_mpfr512
+            .starts_with("0.4386490844928603830593107111056067171250533069884"));
+        assert!(audit
+            .s0_kdv_mpfr512
+            .starts_with("0.7698003589195010193455317073359432741968023350268"));
+        assert!(audit
+            .s0_i0_kdv_mpfr512
+            .starts_with("0.3376722226823144516492439081762636500884095825456"));
+        assert!(audit.strict_variational_dominance);
+        assert!(audit.s2_i2_kdv_f64 > 0.8001 && audit.s2_i2_kdv_f64 < 0.8002);
+        assert!(audit.s10_i10_kdv_f64 > 16.720 && audit.s10_i10_kdv_f64 < 16.721);
+        let quad_res = mpfr(&audit.i0_quad_residual_mpfr512);
+        assert!(quad_res < mpfr("1e-30"));
+    }
+
+    #[test]
+    fn gate_uiipm_14_twelve_band_lz_adiabatic_threshold_and_bluesheet_nogo() {
+        let audit = verify_lz_kappa1_mpfr().expect("GATE-UIIPM-14 positive closure");
+        assert_eq!(audit.so10_su2_bands, CANONICAL_SO10_SU2_BANDS);
+        assert_eq!(audit.so10_su2_bands, 12);
+        assert_eq!(audit.kappa_1_rational, "3/20");
+        assert!(audit
+            .theta_b_rad_mpfr512
+            .starts_with("0.5551211675567871082752764588"));
+        assert!(audit
+            .weyl_alcove_rad_mpfr512
+            .starts_with("0.1208304866765305091716401"));
+        assert!((audit.single_band_headroom_alcoves_f64 - 8.40578555275644).abs() < 1e-10);
+        assert!(audit
+            .lz_exponent_canonical_mpfr512
+            .starts_with("526.3789013914324596711728533267280605500639683"));
+        assert!(audit
+            .lz_floor_120ln10_mpfr512
+            .starts_with("276.3102111592854820821589745621237049121321786"));
+        assert!(audit
+            .kappa_1_crit_mpfr512
+            .starts_with("0.2857543153307438032978127266817810920607430079386"));
+        assert!(mpfr(&audit.lz_tunnel_prob_canonical_mpfr512) < mpfr("1e-220"));
+        assert!((audit.cfl_max_kdv_f64 - 0.09742785792574935).abs() < 1e-13);
+
+        // Adversarial NG-UIIPM-09 refutations:
+        let k1_nom = mpfr("0.15");
+        let k1_crit = mpfr(&audit.kappa_1_crit_mpfr512);
+        // 1. Damping kappa_1 at or above critical threshold.
+        assert_eq!(
+            audit_horizon_bluesheet_bound(&k1_crit, &k1_nom, true),
+            Err(ProjectionFault::HorizonBluesheetViolation)
+        );
+        assert_eq!(
+            audit_horizon_bluesheet_bound(&mpfr("0.29"), &k1_nom, true),
+            Err(ProjectionFault::HorizonBluesheetViolation)
+        );
+        // 2. White-horizon bluesheet steepening 2*kappa_H*tau > kappa_1.
+        assert_eq!(
+            audit_horizon_bluesheet_bound(&k1_nom, &mpfr("0.1501"), true),
+            Err(ProjectionFault::HorizonBluesheetViolation)
+        );
+        // 3. Visible-only 4D QFT without dual-ledger Ford-Roman purification.
+        assert_eq!(
+            audit_horizon_bluesheet_bound(&k1_nom, &k1_nom, false),
+            Err(ProjectionFault::HorizonBluesheetViolation)
+        );
+    }
+
+    #[test]
+    fn gate_uiipm_15_dark_modular_braid_capacity_and_bousso_genus_bound() {
+        let audit = verify_braid_mod_mpfr().expect("GATE-UIIPM-15 positive closure");
+        assert_eq!(audit.delta_mod_dark_rational, "1197103/8704080");
+        assert!(audit
+            .delta_mod_dark_mpfr512
+            .starts_with("0.1375335474857767851398424646832290144392055220080"));
+        assert!(audit
+            .c_braid_nats_mpfr512
+            .starts_with("38.1966011250105151795413165634361882279690820194"));
+        assert!(mpfr(&audit.c_braid_q_sqrt5_residual_mpfr512) < Float::i_exp(1, -500));
+        assert_eq!(audit.delta_h0_rational, "45/64");
+        assert_eq!(audit.delta_h_braid_rational, "45/7936");
+        assert_eq!(audit.symplectic_scatter_s_rational, "100/1089");
+        assert!(audit.dai_freed_parity_locked);
+        assert!(mpfr(&audit.bousso_genus_congestion_ratio_mpfr512) < mpfr("1e-60"));
+
+        // Large genus benchmark screen non-congestion vs Planckian congestion breach:
+        let ratio = audit_bousso_genus_capacity(738_732_805, &mpfr("7449.31")).unwrap();
+        assert!(ratio < mpfr("1e-67"));
+        assert_eq!(
+            audit_bousso_genus_capacity(1, &mpfr("1e-36")),
+            Err(ProjectionFault::BaseCftOverflowFault)
+        );
+    }
+
+    #[test]
+    fn gate_uiipm_16_dual_ledger_qi_linear_capacity_law_and_sheaf_chronology() {
+        let audit = verify_semicausal_rho_i().expect("GATE-UIIPM-16 positive closure");
+        assert!(audit
+            .kappa_h_max_inv_s_mpfr512
+            .starts_with("4.4091710758377425044091710758"));
+        assert!(mpfr(&audit.visible_qi_breach_factor_mpfr512) > mpfr("5.86e50"));
+        assert!(audit
+            .rho_i_star_calibrated_bits_per_ly_mpfr512
+            .starts_with("1.878484695221166412937254160"));
+        assert!(mpfr(&audit.power_invariance_rel_err_mpfr512) < Float::i_exp(1, -500));
+        assert!(mpfr(&audit.e_gh_screen_j_mpfr512) > mpfr("6.96e69"));
+        assert!(audit.esw_semicausal_sheaf_h1_zero);
+
+        // Adversarial NG-UIIPM-10 refutations:
+        // 1. Non-vanishing Lorentzian poset Cech cohomology H^1(P, F) != 0 (CTC holonomy).
+        assert_eq!(
+            audit_foliation_sheaf_chronology(true, &[1.0, 2.0], -1.0, 0.0),
+            Err(ProjectionFault::FoliationSheafCtcViolation)
+        );
+        // 2. Non-monotonic supercomoving foliation Delta tau_tilde <= 0.
+        assert_eq!(
+            audit_foliation_sheaf_chronology(false, &[1.0, 0.0, 2.0], -1.0, 0.0),
+            Err(ProjectionFault::FoliationSheafCtcViolation)
+        );
+        // 3. Breakdown of global hyperbolicity g^00 >= 0.
+        assert_eq!(
+            audit_foliation_sheaf_chronology(false, &[1.0, 2.0], 0.0, 0.0),
+            Err(ProjectionFault::FoliationSheafCtcViolation)
+        );
+        // 4. ESW B -> A reverse signaling violation.
+        assert_eq!(
+            audit_foliation_sheaf_chronology(false, &[1.0, 2.0], -1.0, 1e-12),
+            Err(ProjectionFault::FoliationSheafCtcViolation)
+        );
     }
 
     // ------------------------------------------------------------------
@@ -471,6 +613,10 @@ mod uiipm_gates {
         assert_eq!(v["thermodynamics_audit"]["ch1_exact_balance"]["net_delta_fr"], "0/1");
         assert_eq!(v["interface_conservation"]["regime_ii_pinch"]["parent_internal_compute"], 0.0);
         assert_eq!(v["interface_conservation"]["hereditary_and_egress"]["egress_100_hops_fs"], 1.701);
+        assert_eq!(v["shift_foliation_bounds"]["kdv_wzw"]["wzw_vis_plus_parent_rational"], "32327/616");
+        assert_eq!(v["shift_foliation_bounds"]["lz_adiabatic"]["so10_su2_bands"], 12);
+        assert_eq!(v["shift_foliation_bounds"]["braid_modular"]["delta_mod_dark_rational"], "1197103/8704080");
+        assert_eq!(v["shift_foliation_bounds"]["semicausal_capacity"]["esw_semicausal_sheaf_h1_zero"], true);
         let theta = v["stinespring_duality"]["canonical_and_dark"]["theta_0_rad_mpfr512"].as_str().unwrap();
         assert!(theta.starts_with("0.9878549881414882734395904325398754534"));
         let c = v["branch_closure"]["c_dark_comp_mpfr512"].as_str().unwrap();
@@ -493,6 +639,10 @@ mod uiipm_gates {
         assert_eq!(
             back.stinespring_duality.canonical_and_dark.theta_0_rad_mpfr512,
             r.stinespring_duality.canonical_and_dark.theta_0_rad_mpfr512
+        );
+        assert_eq!(
+            back.shift_foliation_bounds.kdv_wzw.wzw_vis_plus_parent_rational,
+            "32327/616"
         );
     }
 
@@ -542,6 +692,8 @@ mod uiipm_gates {
             (ProjectionFault::PinchedEgressShortcutFault, 0x40, "NG-UIIPM-06"),
             (ProjectionFault::VisibleLandauerViolation, 0x80, "NG-UIIPM-07"),
             (ProjectionFault::SingleBathDeSitterFreezeFault, 0x100, "NG-UIIPM-08"),
+            (ProjectionFault::HorizonBluesheetViolation, 0x200, "NG-UIIPM-09"),
+            (ProjectionFault::FoliationSheafCtcViolation, 0x400, "NG-UIIPM-10"),
         ];
         for (fault, bit, id) in table {
             assert_eq!(fault.mask(), bit);

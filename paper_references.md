@@ -26,7 +26,8 @@ The contract is three-way:
 | Foundation audit only | `python3 shbt_simulate.py --mode audit --output result.json` or `python3 examples/run_audit.py` |
 | Full pipeline (audit + cosmology + spectra + calorimetry + non-Gaussianity) | `PYTHONPATH=target/release:. python3 shbt_simulate.py --mode all --output result.json` |
 | Section 9 report standalone | `python3 precision_cosmology.py --json` |
-| UIIPM invariant gates | `cargo test --release --test invariant_gates -- --nocapture` (GATE-UIIPM-01..12) |
+| UIIPM invariant gates | `cargo test --release --test invariant_gates -- --nocapture` (`GATE-UIIPM-01..16`) |
+| UIIPM shift-foliation Z3 + 512-bit verifier | `python3 formal/verify_uiipm_warp_bridge.py` (`THM-UIIPM-WARP-01..04` Z3 UNSAT + 512-bit `mpmath`) |
 | Python unit suites | `pytest tests/ -q`; `python3 precision_cosmology.py --run-tests`; `python3 boltzmann_shbt.py --run-tests` |
 | Document compilation | `make pdf` (`pdflatex` × 2 on `main.tex`) |
 | Visualizer telemetry frame | `python3 shbt_simulate.py --mode visualize --export-webgpu-telemetry data/telemetry.bin` |
@@ -117,7 +118,7 @@ This is the Markdown mirror of the paper's master code-traceability ledger (`tab
 
 ## 2.1 UIIPM Theorem-to-Code Bidirectional Map
 
-Universal Invariant Information Projection Mechanics (UIIPM) is the closing layer of the paper: `main.tex` Section 7.2 (`sec:uiipm`) states Definitions U1–U3 and Theorems UIIPM-01..05; Appendix G (`app:uiipm-proofs`) proves them; Section 12.4 (`sec:uiipm-crosswalk`, Table `tab:uiipm-master-crosswalk`) is the code/JSON crosswalk, and Table `tab:uiipm-nogo-ledger` pairs each No-Go law with its typed fault. All symbols below live in `src/shbt/projection_invariants.rs` unless stated otherwise; every JSON key is under `result.json → universal_projection_audit` (schema `uiipm-1.0.0`), reachable from Python as `ShbtSimulator().run_universal_projection_audit()`.
+Universal Invariant Information Projection Mechanics (UIIPM) is the closing layer of the paper: `main.tex` Section 7.2 (`sec:uiipm`) states Definitions U1–U3 and Theorems UIIPM-01..05 and UIIPM-WARP-01..04; Appendix G (`app:uiipm-proofs`) proves them; Section 12.4 (`sec:uiipm-crosswalk`, Table `tab:uiipm-master-crosswalk`) is the code/JSON crosswalk, and Table `tab:uiipm-nogo-ledger` pairs each No-Go law with its typed fault. All symbols below live in `src/shbt/projection_invariants.rs` unless stated otherwise; every JSON key is under `result.json → universal_projection_audit` (schema `uiipm-1.0.0`), reachable from Python as `ShbtSimulator().run_universal_projection_audit()`.
 
 | Paper anchor | Formal identity | Source symbol | `universal_projection_audit` key | Gate (`tests/invariant_gates.rs`) |
 |---|---|---|---|---|
@@ -134,11 +135,15 @@ Universal Invariant Information Projection Mechanics (UIIPM) is the closing laye
 | Thm. UIIPM-04 item 4 | Semicausal airlock, *B* ↛ *A* | `InterfaceComputeConservationAudit::audit_semicausal_airlock` | `interface_conservation.hereditary_and_egress.semicausal_reverse_signaling_norm` | `gate_uiipm_10_semicausal_airlock_and_adm_balance` |
 | Thm. UIIPM-05 (`thm:uiipm-05`), Eq. (`eq:uiipm-linear-egress`) | Φ<sub>MERA</sub> ≥ 64.0 bits; τ<sub>egress</sub>(*k*) = *k*·τ<sub>KZ</sub> | `InterfaceComputeConservationAudit::audit_egress_latency`; `CausalPoint::compile_hereditary_x1_defect` | `interface_conservation.hereditary_and_egress` | `gate_uiipm_11_hereditary_x1_and_linear_egress` |
 | Thm. UIIPM-05 item 3 | Sub-10 mK Landauer *E*<sub>L</sub>(10 mK) = 9.5699296169 × 10<sup>−26</sup> J/bit, *C*<sub>local</sub> = 6 bit, de Sitter freeze | `ProjectionThermodynamicsAudit::audit_visible_lab_falsification`, `audit_asymptotic_desitter` | `thermodynamics_audit.visible_falsification` | `gate_uiipm_12_visible_lab_falsification_and_desitter_freeze` |
+| Thm. UIIPM-WARP-01 (`thm:uiipm-warp-01`) | Exact WZW sum *c*<sub>vis</sub> + *c*<sub>parent</sub> = 32327/616 (rejecting 16186/308); KdV infimum *I*(0) = 2π²/45, *s*(0) = 4/(3√3), *s*(0)*I*(0) < *s*(*a*)*I*(*a*) | `verify_kdv_and_wzw_mpfr`; `formal/verify_uiipm_warp_bridge.py` | `shift_foliation_bounds.kdv_wzw` | `gate_uiipm_13_kdv_variational_infimum_and_wzw_rational_lock` |
+| Thm. UIIPM-WARP-02 (`thm:uiipm-warp-02`) | 12-band so(10)<sub>312</sub> (*K*/*k*<sub>ℓ</sub> = 12, θ<sub>B</sub> = arctan √(5/13), π/26 alcove, 8.405786 headroom); scale-free κ<sub>1,crit</sub> = π²/(15 ln 10), CFL<sub>max</sub> < 0.5 | `verify_lz_kappa1_mpfr`, `audit_horizon_bluesheet_bound`; `formal/verify_uiipm_warp_bridge.py` | `shift_foliation_bounds.lz_adiabatic` | `gate_uiipm_14_twelve_band_lz_adiabatic_threshold_and_bluesheet_nogo` |
+| Thm. UIIPM-WARP-03 (`thm:uiipm-warp-03`) | Δ<sub>mod</sub><sup>dark</sup> = 1197103/8704080, *C*<sub>braid</sub> = 100/φ² = 50(3 − √5), Δ*h*<sub>0</sub> = 45/64, *S* = 100/1089, Dai–Freed closure, Bousso genus ratio < 1 | `verify_braid_mod_mpfr`, `audit_bousso_genus_capacity`; `formal/verify_uiipm_warp_bridge.py` | `shift_foliation_bounds.braid_modular` | `gate_uiipm_15_dark_modular_braid_capacity_and_bousso_genus_bound` |
+| Thm. UIIPM-WARP-04 (`thm:uiipm-warp-04`) | Dual-ledger Ford–Roman QI purification; linear *J*<sub>info</sub><sup>max</sup> = *K*<sub>J</sub> *P* with power-invariant ρ<sub>I</sub>* bounded by *E*<sub>GH</sub><sup>screen</sup>; ESW *B* ↛ *A* sheaf *H*¹(𝒫, ℱ) ≡ 0, *g*<sup>00</sup> < 0 | `verify_semicausal_rho_i`, `audit_foliation_sheaf_chronology`, `calibrated_a_stab_kdv_mpfr`; `formal/verify_uiipm_warp_bridge.py` | `shift_foliation_bounds.semicausal_capacity` | `gate_uiipm_16_dual_ledger_qi_linear_capacity_law_and_sheaf_chronology` |
 | C-ABI and visualizer (Section 9.26, Tables 47–48) | 80-byte POD `ProjectionAuditCAbi`; `stinespring_theta_rad` (f32), `projection_regime_flag` (u32) uniforms in `CameraParams`; WGSL gains *vis_scale* = η<sub>A</sub>/(10/33), *dark_scale* = η<sub>D</sub>/(23/33) (identity at ϑ<sub>0</sub>, exactly 0 visible at π/2) | `shbt_projection_audit_c_abi`; `src/shbt/visualizer/src/lib.rs` (`set_stinespring_theta`, `set_pure_dark_lock`, `set_projection_regime`, `projection_audit_summary`), `src/shbt/visualizer/src/hud.rs` (`HudMetrics.uiipm`), `dual_channel_render.wgsl`, `holographic_post.wgsl`, `tether_render.wgsl`, `causal_point_get.wgsl`; browser `visualizer/index.html` (`#hud-stinespring-theta-val`, `#hud-stinespring-split-val`, `#hud-uiipm-regime-val`, `#hud-uiipm-fault-val`, `#slider-theta`, `#pure-dark-lock`, `#select-regime`) and `visualizer/telemetry_dock.js` (UIIPM tab) | (binary record; `hud_json` UIIPM fields) | `tests/invariant_gates.rs` UIIPM integration tests; `src/shbt/visualizer/tests/uiipm_wiring.rs` |
 
-NG-UIIPM-01..08 map to the `ProjectionFault` bits `0x01`, `0x04`, `0x08`, `0x10`, `0x20`, `0x40`, `0x80`, `0x100` through `ProjectionFault::no_go_id`; `fault_mask` in the JSON block is `0x00000000` when every gate passes. Python-side verification lives in `tests/test_simulator.py` (UIIPM tests) and exercises the PyO3 class `UniversalProjectionAuditReport`, `ShbtSimulator.run_universal_projection_audit`, and the `universal_projection_audit` block that `shbt_simulate.py --mode audit` and `--mode all` write.
+NG-UIIPM-01..10 map to the `ProjectionFault` bits `0x01`, `0x04`, `0x08`, `0x10`, `0x20`, `0x40`, `0x80`, `0x100`, `0x200` (`HorizonBluesheetViolation`), `0x400` (`FoliationSheafCtcViolation`) through `ProjectionFault::no_go_id`; `fault_mask` in the JSON block is `0x00000000` when every gate passes. Python-side verification lives in `tests/test_simulator.py` (UIIPM tests) and exercises the PyO3 class `UniversalProjectionAuditReport`, `ShbtSimulator.run_universal_projection_audit`, and the `universal_projection_audit` block that `shbt_simulate.py --mode audit` and `--mode all` write.
 
-**Exact-versus-benchmark discipline.** Exact rationals (1197103/362670, 1197103/8704080, bare ratio 1197103/4352040 ≈ 0.275067) are never identified with the renormalized benchmark Ω<sub>DM,0</sub> = 0.260000; τ<sub>KZ</sub> = 17.010000 as and the 34.726 YW draw are shbt-swarm calibrations; τ<sub>depl</sub> = 6.3517 × 10<sup>36</sup> yr follows from *E*<sub>GH</sub><sup>screen</sup> = *N*<sub>sat</sub>*k*<sub>B</sub>*T*<sub>GH</sub> ln 2 (the value 6.3518 × 10<sup>36</sup> yr in the integration brief results from rounding *E*<sub>GH</sub><sup>screen</sup> to 6.9607 × 10<sup>69</sup> J before dividing).
+**Exact-versus-benchmark discipline.** Exact rationals (1197103/362670, 1197103/8704080, bare ratio 1197103/4352040 ≈ 0.275067, and WZW sum *c*<sub>vis</sub> + *c*<sub>parent</sub> = 32327/616 rejecting the legacy 16186/308 typo) are never identified with the renormalized benchmark Ω<sub>DM,0</sub> = 0.260000. τ<sub>KZ</sub> = 17.010000 as, the 34.726 YW draw, and the calibrated *A*<sub>stab</sub> yielding ρ<sub>I</sub>* = 1.878484695 × 10<sup>26</sup> bits/ly are shbt-swarm Release v8.200–v9.000 calibrations, kept distinct from the symbolic law ρ<sub>I</sub>* = (2 ln 2)<sup>−1</sup> √(π*A*<sub>stab</sub>/(3ℏ*c*²)). Coordinate-lapse frame covariance links exterior α<sub>ext</sub> = 1 to proper-time enclosure α<sub>enc</sub> = 10<sup>−3</sup> via Tolman–Ehrenfest *d*τ<sub>local</sub> = α *dt*. Full 512-bit MPFR evaluation gives *E*<sub>GH</sub><sup>screen</sup> = *N*<sub>sat</sub>*k*<sub>B</sub>*T*<sub>GH</sub> ln 2 ≈ 6.960694 × 10<sup>69</sup> J and τ<sub>depl</sub> = 6.351756 × 10<sup>36</sup> yr (≈ 6.3518 × 10<sup>36</sup> yr).
 
 ---
 
@@ -223,6 +228,10 @@ These correspond to the paper's Table 28 (code traceability), Table 29 (data cro
 | UIIPM dual CRT rings | Σ*e*<sub>i</sub> = 1,450,681 ≡ 1 (mod 362,670); Σ*ẽ*<sub>i</sub> = 8,704,081 ≡ 1 (mod 2,901,360) | identical | `universal_projection_audit.dark_os_audit.crt_dual_ring`; `gate_uiipm_03` |
 | UIIPM Regime I starvation depths | 408 / 204 / 136 / 102 / 82 for *b* = 1, 2, 4, 8, 16 | identical | `universal_projection_audit.interface_conservation.regime_i_bounds.starvation_depths`; `gate_uiipm_08` |
 | UIIPM sub-10 mK visible Landauer ceiling | *E*<sub>L</sub>(10 mK) = 9.5699296169 × 10<sup>−26</sup> J/bit, *C*<sub>local</sub> = 6 bit | identical | `universal_projection_audit.thermodynamics_audit.visible_falsification`; `gate_uiipm_12` |
+| UIIPM WZW sum and KdV infimum (`thm:uiipm-warp-01`) | *c*<sub>vis</sub> + *c*<sub>parent</sub> = 32327/616 (≠ 16186/308); *I*(0) = 2π²/45, *s*(0) = 4/(3√3) | verified | `universal_projection_audit.shift_foliation_bounds.kdv_wzw`; `gate_uiipm_13` |
+| UIIPM 12-band so(10)<sub>312</sub> LZ bound (`thm:uiipm-warp-02`) | *K*/*k*<sub>ℓ</sub> = 12, θ<sub>B</sub> = arctan √(5/13), κ<sub>1,crit</sub> = π²/(15 ln 10), CFL<sub>max</sub> < 0.5 | verified | `universal_projection_audit.shift_foliation_bounds.lz_adiabatic`; `gate_uiipm_14` |
+| UIIPM dark modular offset & braid (`thm:uiipm-warp-03`) | Δ<sub>mod</sub><sup>dark</sup> = 1197103/8704080, *C*<sub>braid</sub> = 100/φ², Δ*h*<sub>0</sub> = 45/64, *S* = 100/1089 | verified | `universal_projection_audit.shift_foliation_bounds.braid_modular`; `gate_uiipm_15` |
+| UIIPM dual-ledger QI & ρ<sub>I</sub>* (`thm:uiipm-warp-04`) | *J*<sub>info</sub><sup>max</sup> = *K*<sub>J</sub> *P*, ρ<sub>I</sub>* ≈ 1.878485 × 10<sup>26</sup> bits/ly, *H*¹(𝒫, ℱ) ≡ 0 | verified | `universal_projection_audit.shift_foliation_bounds.semicausal_capacity`; `gate_uiipm_16` |
 
 ### Table 39 — Generated-Artifact Data Product Crosswalk
 
@@ -233,7 +242,7 @@ These correspond to the paper's Table 28 (code traceability), Table 29 (data cro
 | `shbt_run_tensor_cls.csv` | `ell`, `Cl_BB`, `Dl_BB`, `Cl_TT_tensor` | primordial tensor B modes and tensor TT | `boltzmann_shbt.compute_tensor_power_spectra` |
 | `shbt_run_calorimetry_sim.csv` | `k_bits`, `R_addresses`, `Q_H0_zJ`, `Q_H1_zJ`, `Q_noise_zJ` | Landauer address sweep, competing heat laws, simulated noise | `precision_cosmology.simulate_calorimetry_experiment` |
 | `result.json` | `audit` (full `ShbtReport` dict), `baryogenesis`, `history`, `succession` (with `--enable-succession`: `cycles`, `records`, `kernel_normalized`), `foundation_audit` (`asymptotic_observer_freeze`), `precision_cosmology`, `precision_pipeline` (`spectra`, `calorimetry_csv`, `non_gaussianity`), `stability_audit`, `summary`, `metadata`, `config` | complete machine-readable simulation report | `shbt_simulate.py` main pipeline |
-| `result.json → universal_projection_audit` | `schema_version`, `all_gates_passed`, `fault_mask`, `branch_closure`, `functor_invariance`, `stinespring_duality`, `dark_os_audit`, `thermodynamics_audit`, `interface_conservation` | UIIPM projection-invariant audit (additive; existing keys untouched) | `shbt_simulate.py --mode audit` / `--mode all`; `ShbtSimulator.run_universal_projection_audit` |
+| `result.json → universal_projection_audit` | `schema_version`, `all_gates_passed`, `fault_mask`, `branch_closure`, `functor_invariance`, `stinespring_duality`, `dark_os_audit`, `thermodynamics_audit`, `interface_conservation`, `shift_foliation_bounds` | UIIPM projection-invariant audit (additive; existing keys untouched) | `shbt_simulate.py --mode audit` / `--mode all`; `ShbtSimulator.run_universal_projection_audit` |
 | `data/telemetry.bin` | 128-byte SHBT-MMIO **v2** header (magic + version 0x00000002; *f*<sub>load</sub><sup>cosmo</sup>/<sup>debt</sup>, lens distances, seed/caustic counts, Ψ<sub>nuc</sub>, flags, CRC32 trailer); 256-point *T*(*k*,*z*) + *P*<sub>m</sub>(*k*,*z*) grids; 128-byte `SeedDefectRecord` entries | two-tier visualizer telemetry contract | `boltzmann_shbt.export_webgpu_telemetry` / `shbt_simulate.py --export-webgpu-telemetry` |
 | `visualizer/pkg/` | `shbt_visualizer.js`, `shbt_visualizer_bg.wasm` | Tier-2 browser engine bundle | `cargo build --target wasm32-unknown-unknown --release` + `wasm-bindgen --target web` |
 | `visualizer/recordings/` | `full_cosmic_evolution.webm` (120× timelapse), `01…11` milestone PNGs, `cosmic_event_telemetry.json` | 11-milestone cinematic record (*z* = 10¹⁴ → 10¹⁰ → 16 → 3.86 → 3 → 1 → 0.55 → 0 → −0.0142 (*t* = 14.0 Gyr) → −0.70 → −0.999; seeds > 0 and caustic:seed 1:1 from *z* = 16, quench 69.7%, *f*<sub>load</sub> ≈ 0.104 at 14.0 Gyr with *R*<sub>adm</sub> > 0, *f*<sub>load</sub> > 0.99 freeze) | `visualizer/record_simulation_events.py` (DOM-telemetry asserted milestones, `--verify` artifact gate) |
@@ -264,14 +273,15 @@ These correspond to the paper's Table 28 (code traceability), Table 29 (data cro
 | `shbt_simulate.py` CLI additions | `--mode visualize`, `--export-webgpu-telemetry PATH`, `--sim-speed FLOAT`, `--particles N` (shared with the visualizer contract); `result.json → cosmology_visualization` + `result.json → causal_point_simulation` |
 | `visualizer/record_simulation_events.py` | Cinematic recorder: 3D isometric orbital trajectory matrix (θ ≈ 35.264<sup>∘</sup>, Δφ= 45<sup>∘</sup>) + log-*z* easing (`update_cosmic_state(z, pos, look)`), 90 s / 5400-frame composition with per-epoch budgets and milestone dwells, eleven chronologically named DOM-asserted captures `01_primordial_bit_loading.png` … `09_cosmic_web_14gyr.png` (*t* = 14.0 Gyr, *z* ≈ −0.0142) … `11_desitter_horizon_freeze.png` saved to `recordings/` and `milestones/` (control card docked left of the cosmic web, beneath the telemetry panel; single-epoch test mode `--only-milestone N --out DIR`) against `#hud-telemetry-overlay` (shbt13 gates: *f*<sub>load</sub><sup>cosmo</sup>(10¹⁴) < 0.01, seeds > 646 at *z* = 3, caustic:seed 1:1 parity at *z* ≤ 3, *f*<sub>load</sub> > 0.99 freeze); outputs `full_cosmic_evolution.webm`, milestone PNGs, `cosmic_event_telemetry.json`; `--verify` checks artifact existence in both directories, size, and non-blankness |
 | `examples/run_audit.py` | Minimal foundation-audit entry point |
-| `src/shbt/projection_invariants.rs` | UIIPM module: `UniversalProjectionFunctor`, `StinespringProjectionChannel`, `ProjectionThermodynamicsAudit`, `InterfaceComputeConservationAudit`, `CrtDualRingAudit`, `CyclotomicFibBraid5`, `ProjectionFault`, `UniversalProjectionAuditReport`, `ProjectionAuditCAbi`, `shbt_projection_audit_c_abi` |
-| `tests/invariant_gates.rs` (`uiipm_gates`) | `gate_uiipm_01` … `gate_uiipm_12` (positive closure + NG-UIIPM-01..08 adversarial) |
+| `src/shbt/projection_invariants.rs` | UIIPM module: `UniversalProjectionFunctor`, `StinespringProjectionChannel`, `ProjectionThermodynamicsAudit`, `InterfaceComputeConservationAudit`, `CrtDualRingAudit`, `CyclotomicFibBraid5`, `ProjectionFault`, `UniversalProjectionAuditReport`, `ShiftFoliationBoundsJson`, `ProjectionAuditCAbi`, `shbt_projection_audit_c_abi`, `verify_kdv_and_wzw_mpfr`, `verify_lz_kappa1_mpfr`, `audit_horizon_bluesheet_bound`, `verify_braid_mod_mpfr`, `audit_bousso_genus_capacity`, `verify_semicausal_rho_i`, `audit_foliation_sheaf_chronology`, `calibrated_a_stab_kdv_mpfr` |
+| `tests/invariant_gates.rs` (`uiipm_gates`) | `gate_uiipm_01` … `gate_uiipm_16` (positive closure + `NG-UIIPM-01..10` adversarial) |
+| `formal/verify_uiipm_warp_bridge.py` | Z3 SMT + 512-bit `mpmath` formal proofs for `THM-UIIPM-WARP-01..04` |
 
 ---
 
 ## 4. Ground-Truth Invariant Ledger (live simulation values)
 
-Extracted from `python3 shbt_simulate.py --mode all --output result.json` and `cargo test --release` (27 tests, all passing) on this checkout. `result.json` paths are exact key chains.
+Extracted from `python3 shbt_simulate.py --mode all --output result.json` and `cargo test --release` (134 tests across 8 targets, all passing) on this checkout. `result.json` paths are exact key chains.
 
 | Invariant | Paper specification | Live value | Source JSON path / accessor |
 |---|---|---|---|
@@ -297,7 +307,14 @@ Extracted from `python3 shbt_simulate.py --mode all --output result.json` and `c
 | Active capacity fraction η<sub>A</sub> | 10/33 | 10/33 | `result.json → universal_projection_audit.stinespring_duality.canonical_and_dark.eta_a_canonical` |
 | Bare dark ratio *c*<sub>dark</sub><sup>comp</sup>/12 | 1197103/4352040 ≃ 0.275067 (distinct from Ω<sub>DM,0</sub> = 0.260000) | 1197103/4352040 | `result.json → universal_projection_audit.branch_closure.bare_dark_ratio_c_over_12` |
 | Modular entropy debt Δ<sub>mod</sub> | 1197103/8704080 | 1197103/8704080 | `result.json → universal_projection_audit.branch_closure.delta_mod_rational` |
-| Finite-screen de Sitter depletion τ<sub>depl</sub> | ≃ 6.35 × 10<sup>36</sup> yr | 6.3517 × 10<sup>36</sup> yr | `result.json → universal_projection_audit.thermodynamics_audit.visible_falsification.single_screen_gh_depletion_yr` |
+| Finite-screen de Sitter depletion τ<sub>depl</sub> | ≃ 6.3518 × 10<sup>36</sup> yr | 6.351756 × 10<sup>36</sup> yr (≈ 6.3518 × 10<sup>36</sup> yr) | `result.json → universal_projection_audit.thermodynamics_audit.visible_falsification.single_screen_gh_depletion_yr` |
+| Finite-screen de Sitter budget *E*<sub>GH</sub><sup>screen</sup> | *N*<sub>sat</sub>*k*<sub>B</sub>*T*<sub>GH</sub> ln 2 | 6.9606936378863830291 × 10<sup>69</sup> J | `result.json → universal_projection_audit.shift_foliation_bounds.semicausal_capacity.e_gh_screen_j_mpfr512` |
+| Affine WZW sum *c*<sub>vis</sub> + *c*<sub>parent</sub> | 32327/616 (≠ 16186/308) | 32327/616 | `result.json → universal_projection_audit.shift_foliation_bounds.kdv_wzw.wzw_vis_plus_parent_rational` |
+| KdV shift-profile infimum *I*(0) | 2π²/45 | 0.43864908449286038305931071110560671712505330698848 | `result.json → universal_projection_audit.shift_foliation_bounds.kdv_wzw.i0_kdv_mpfr512` |
+| KdV shift peak slope *s*(0) | 4/(3√3) | 0.76980035891950101934553170733594327419680233502684 | `result.json → universal_projection_audit.shift_foliation_bounds.kdv_wzw.s0_kdv_mpfr512` |
+| Scale-free LZ critical damping κ<sub>1,crit</sub> | π²/(15 ln 10) | 0.28575431533074380329781272668178109206074300793864 | `result.json → universal_projection_audit.shift_foliation_bounds.lz_adiabatic.kappa_1_crit_mpfr512` |
+| Q(√5) braid framing capacity *C*<sub>braid</sub> | 100/φ² = 50(3 − √5) | 38.196601125010515179541316563436188227969082019424 nats | `result.json → universal_projection_audit.shift_foliation_bounds.braid_modular.c_braid_nats_mpfr512` |
+| Power-invariant calibrated capacity density ρ<sub>I</sub>* | (2 ln 2)<sup>−1</sup> √(π*A*<sub>stab</sub>/(3ℏ*c*²)) | 1.87848469522116641293725416061 × 10<sup>26</sup> bits/ly | `result.json → universal_projection_audit.shift_foliation_bounds.semicausal_capacity.rho_i_star_calibrated_bits_per_ly_mpfr512` |
 
 **Downstream-only invariants.** One quantity named in the contract scope is defined by consumer repositories, not emitted by `shbt-precision`:
 
@@ -320,6 +337,7 @@ Bidirectional technology transfer: `shbt-precision` is the computational authori
 | `sys1own/shbt-sglt` | Arbitrary-precision register math and 2PN relativistic optics integration bounds | `rug`/MPFR Float kernels in `entropy_flow.rs` |
 | `sys1own/shbt-exotic` | Boundary CFT partition algebra and modular closure operators | `evaluate_z_boundary` / `evaluate_z_dark`; `build_dark_modular_data` |
 | `sys1own/shbt-warp` | Framing-defect identity Δ<sub>fr</sub> ≡ 0 ⟹ *E*<sub>μν</sub> ≡ 0 and 512-bit MPFR foliation wrappers | `StaticBoundary.framing_defect`, `verify_equations`; `EVAL_PREC` |
+| `sys1own/shbt-swarm` | Release v9.000 / ABI v16.0 (436 HIL / 148 Z3) consuming `GATE-UIIPM-01..16`, exact WZW sum 32327/616, and shift-foliation invariants (`THM-UIIPM-WARP-01..04`) | `src/shbt/projection_invariants.rs`, `tests/invariant_gates.rs`, `formal/verify_uiipm_warp_bridge.py` |
 
 ---
 
@@ -338,11 +356,14 @@ Bidirectional technology transfer: `shbt-precision` is the computational authori
 # Build the Rust core and stage the PyO3 module
 python3 shbt_simulate.py --build
 
-# Rust foundation tests (22 + 5 passing)
+# Rust test suite (134 passing across 8 targets)
 cargo test --release
 
-# UIIPM invariant gates (GATE-UIIPM-01..12, adversarial NG-UIIPM-01..08)
+# UIIPM invariant gates (GATE-UIIPM-01..16, adversarial NG-UIIPM-01..10)
 cargo test --release --test invariant_gates -- --nocapture
+
+# Z3 SMT + 512-bit mpmath verification (THM-UIIPM-WARP-01..04)
+python3 formal/verify_uiipm_warp_bridge.py
 
 # Full live audit: regenerates result.json + shbt_run_*.csv
 # (add --enable-succession to run the closed-loop observer succession engine)
