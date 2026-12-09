@@ -1085,7 +1085,7 @@
       {
         "name": "cosmic-web contrast non-blank (central sigma > 0.02)",
         "pass": true,
-        "detail": "sigma = 0.1596",
+        "detail": "sigma = 0.1635",
         "hard": true
       }
     ],

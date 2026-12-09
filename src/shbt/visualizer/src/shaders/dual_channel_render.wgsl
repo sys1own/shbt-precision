@@ -259,7 +259,9 @@ fn sample_crystallization_flash(pos: vec3<f32>, time: f32) -> vec3<f32> {
 struct VertexOutput {
     @builtin(position) clip_position: vec4<f32>,
     @location(0) @interpolate(flat) world_pos: vec3<f32>,
-    @location(1) @interpolate(flat) vis_factor: f32,
+    // Channel-A flux normalisation 1/CHANNEL_A_FOOTPRINT^2 for baryons, 1 for dark ghosts. (Replaces the former
+    // vis_factor varying, which is a pure function of `channel` and is now derived in the fragment stage.)
+    @location(1) @interpolate(flat) a_gain: f32,
     @location(2) @interpolate(flat) mass: f32,
     @location(3) point_coord: vec2<f32>,
     @location(4) @interpolate(flat) branch_hash: f32,
@@ -450,7 +452,8 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
     // de Sitter floor so late-time structure stays resolved.
     splat_px = splat_px * (1.0 + 0.15 * (1.0 - chi_redshift(z_cam)));
     // Absolute 16 px cap (spec) once the seed/branch/chi multipliers land; 1.2 px floor for smooth continuity.
-    splat_px = clamp(splat_px, 1.2, 36.0);
+    let a_scale = select(CHANNEL_A_FOOTPRINT, 1.0, dark_pass);
+    splat_px = clamp(splat_px * a_scale, 1.2, 36.0);
     // Pixels -> NDC half-extent per axis (clip-space offset * w).
     let psize_x = splat_px * 2.0 / max(camera.params2.x, 1.0);
     let psize_y = splat_px * 2.0 / max(camera.params2.y, 1.0);
@@ -467,10 +470,7 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
 
     out.clip_position = clip;
     out.world_pos = world;
-    // Effective visibility weight: unquenched charges glow fully; quenched
-    // Channel-B ghosts are dimmed by the Stinespring decay envelope.
-    let decay = clamp(1.0 - f32(p.channel), 0.0, 1.0);
-    out.vis_factor = mix(0.25, 1.0, decay);
+    out.a_gain = 1.0 / (a_scale * a_scale);
     out.mass = p.grav_mass;
     out.point_coord = corner * 0.5 + vec2<f32>(0.5);
     out.branch_hash = branch_hash;
@@ -570,7 +570,7 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     let kappa_abs = 0.045;
     let d_tau = kappa_abs * delta_b;
     let self_absorbed_lum = 1.0 - exp(-d_tau);
-    let rho3 = rho_b * rho_b * rho_b;
+    let rho3 = pow(max(rho_b, 1.0e-4), EMISSION_EXPONENT);
     let emission_measure = rho3 / (1.0 + 0.10 * rho3);
     let slab_gain = in.slab_w;
     let compressed_lum = void_weight * 0.0095 * emission_measure * slab_gain + 0.0 * self_absorbed_lum;
@@ -589,7 +589,7 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     var base_color = mix(base_planck, col_seed, smoothstep(0.7, 1.8, in.seed_glow));
 
     // Splat emission with clean Gaussian falloff
-    var emission = base_color * (compressed_lum * splat_profile * 1.5);
+    var emission = base_color * (compressed_lum * splat_profile * 1.5 * in.a_gain);
 
     // Restrained Landauer corona on active instanton seeds
     if (sigma > 0.7 && !is_dark_branch) {
@@ -597,7 +597,9 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
         emission += col_seed * (0.693147 * sigma * 0.10 * corona_profile);
     }
 
-    let dark_ghost_weight = (1.0 - in.vis_factor) * in.mass;
+    // Effective visibility weight: unquenched baryons glow fully; quenched Channel-B ghosts are dimmed.
+    let vis_factor = select(1.0, 0.25, in.channel == 1u);
+    let dark_ghost_weight = (1.0 - vis_factor) * in.mass;
 
     // Stinespring carrying fractions: eta_v ramps down while the
     // quenched share eta_d ramps up across the modular crossover.
@@ -620,7 +622,7 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     // shifted effective temperature plus the cubic intensity boost.
     let doppler_boost = max(in.doppler_rgb, vec3<f32>(0.0));
     var glow_rgb = emission * doppler_boost;
-    var glow_a = in.vis_factor * core_intensity * void_weight;
+    var glow_a = vis_factor * core_intensity * void_weight;
 
     // History crystallization shockwave (Enhancement 9).
     glow_rgb += in.flash_rgb * core_intensity;
@@ -745,6 +747,17 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
 // First-principles 3D anisotropic ellipsoidal Gaussian splatting (D5 anchor)
 // ---------------------------------------------------------------------------
 const R0_D5: f32 = 1.380121;
+// Channel-A (baryon) splat sharpening. The visible-matter kernel was 11 px * (280/cam_dist) * ~1.15, i.e. a median
+// 13 px radius (p95 20 px, max 28 px) at 14 Gyr: ~20 px on screen after the 1.5x canvas upscale, which fused
+// neighbouring particle streams into a soft cotton haze. CHANNEL_A_FOOTPRINT scales ONLY the baryon (Channel-A)
+// splat radius; the emitted flux is renormalised by 1/scale^2 so the integrated radiance per particle (and hence
+// the mean exposure) is conserved, and below ~0.5 the particle noise floor (speckle / lattice moire gates) is reached.
+// The dark-branch (Channel-B) footprint is deliberately NOT scaled: the lensing convergence / Gate-4 statistics
+// depend on it.
+const CHANNEL_A_FOOTPRINT: f32 = 0.6;
+// Emission-measure exponent: collisional emissivity ~ rho^2..3. 2.5 keeps the cluster knots saturated while giving
+// the mid-density filaments / bridges more relative radiance than rho^3 did (dynamic range p99/median 3.4 -> 3.6).
+const EMISSION_EXPONENT: f32 = 2.5;
 const KAPPA_REF_SPLAT_PX: f32 = 23.0;   // splat size at which the raw weights stack to kappa ~ 150
 const KAPPA_STACK: f32 = 320.0;         // raw stacked kappa mapped to ~1 (p99 of the canonical 14 Gyr field)
 const TOPO_FACTOR: f32 = 25.09285714; // 3513.0 / 140.0
