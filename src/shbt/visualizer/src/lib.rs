@@ -256,15 +256,19 @@ struct CameraParams {
     // y = vis_scale = eta_A / (10/33), z = dark_scale = eta_D / (23/33),
     // w = regime flag (0 = Regime II autonomous, 1 = Regime I coupled).
     uiipm: [f32; 4],
+    // Interactive research tools (0.0 in canonical default mode):
+    // x = render_mode, y = rsd_mode, z = slab_active, w = slab_depth.
+    research: [f32; 4],
 }
 
 // UIIPM uniform layout gates: uniform blocks are multiples of 16 bytes and the
 // projection scalars sit inside 16-byte-aligned rows (std140-compatible with
 // the WGSL `Camera` / `SandboxGetParams` blocks).
-const _: () = assert!(std::mem::size_of::<CameraParams>() == 128);
+const _: () = assert!(std::mem::size_of::<CameraParams>() == 144);
 const _: () = assert!(std::mem::size_of::<CameraParams>() % 16 == 0);
 const _: () = assert!(std::mem::offset_of!(CameraParams, uiipm) == 112);
 const _: () = assert!(std::mem::offset_of!(CameraParams, uiipm) % 16 == 0);
+const _: () = assert!(std::mem::offset_of!(CameraParams, research) == 128);
 const _: () = assert!(std::mem::size_of::<SandboxGetParams>() == 32);
 const _: () = assert!(std::mem::size_of::<SandboxGetParams>() % 16 == 0);
 const _: () = assert!(std::mem::offset_of!(SandboxGetParams, stinespring_theta_rad) == 24);
@@ -602,6 +606,11 @@ pub struct ShbtWebGpuEngine {
     bloom_intensity: f32,
     fog_density: f32,
     pub show_observers: bool,
+    render_mode: u32,
+    rsd_mode: u32,
+    slab_active: bool,
+    slab_depth: f32,
+    split_lcdm: bool,
     /// shbt9 sandbox control block (DOM sliders -> engine state).
     controls: hud::SimulationControls,
     /// User-dispatched causal-point observer pool (click-to-measure):
@@ -2280,6 +2289,11 @@ impl ShbtWebGpuEngine {
             bloom_intensity: 0.02,
             fog_density: 0.6,
             show_observers: false,
+            render_mode: 0,
+            rsd_mode: 0,
+            slab_active: false,
+            slab_depth: 0.5,
+            split_lcdm: false,
             controls: hud::SimulationControls {
                 sound_speed_scale: 1.0,
                 percolation_threshold_scale: 1.0,
@@ -3550,6 +3564,12 @@ impl ShbtWebGpuEngine {
                 hud::uiipm_dark_scale(self.ledger_stinespring_theta_rad),
                 self.ledger_projection_regime_flag as f32,
             ],
+            research: [
+                self.render_mode as f32,
+                self.rsd_mode as f32,
+                if self.slab_active { 1.0 } else { 0.0 },
+                self.slab_depth,
+            ],
         };
         self.queue
             .write_buffer(&self.camera_buffer, 0, bytemuck::bytes_of(&camera));
@@ -3604,7 +3624,7 @@ impl ShbtWebGpuEngine {
             doppler_enabled: self.doppler_enabled as u32,
             seed_count: active_seeds,
             time: self.frame_index as f32 / 60.0,
-            _pad0: 0.0,
+            _pad0: if self.split_lcdm { 1.0 } else { 0.0 },
             _pad1: [0.0; 2],
             post0: [self.channel_a, self.channel_b, f_load as f32, 0.8],
             // post1.z = UIIPM dark_scale (eta_D / (23/33)); post1.w = vis_scale.
@@ -4042,11 +4062,15 @@ impl ShbtWebGpuEngine {
     }
 
     pub fn apply_lensing_scale(&mut self, scale: f32) {
-        self.lensing_strength = scale.clamp(0.0, 5.0);
+        if scale.is_finite() {
+            self.lensing_strength = scale.clamp(0.0, 5.0);
+        }
     }
 
     pub fn apply_dispersion(&mut self, dispersion: f32) {
-        self.dispersion_coeff = dispersion.clamp(0.0, 1.0);
+        if dispersion.is_finite() {
+            self.dispersion_coeff = dispersion.clamp(0.0, 1.0);
+        }
     }
 
     pub fn apply_doppler(&mut self, enabled: bool) {
@@ -4054,7 +4078,9 @@ impl ShbtWebGpuEngine {
     }
 
     pub fn apply_dark_glow(&mut self, intensity: f32) {
-        self.dark_glow_intensity = intensity.clamp(0.0, 2.0);
+        if intensity.is_finite() {
+            self.dark_glow_intensity = intensity.clamp(0.0, 2.0);
+        }
     }
 
     /// Emergent seed-glitch toggle and master intensity (shbt8
@@ -4065,7 +4091,9 @@ impl ShbtWebGpuEngine {
     }
 
     pub fn apply_glitch_intensity(&mut self, intensity: f32) {
-        self.glitch_intensity = intensity.clamp(0.0, 1.0);
+        if intensity.is_finite() {
+            self.glitch_intensity = intensity.clamp(0.0, 1.0);
+        }
     }
 
     /// shbt9 sandbox control block: stream the DOM slider state into the
@@ -4548,6 +4576,10 @@ impl ShbtWebGpuEngine {
 
     #[wasm_bindgen]
     pub fn set_redshift(&mut self, z: f64) {
+        if !z.is_finite() {
+            return;
+        }
+        let z = z.clamp(-0.9999, 1.0e14);
         // Scrubbing pins the epoch: pause the free-running timeline so the
         // reported redshift stays at the requested value until playback is
         // explicitly resumed (epoch buttons re-enable it).
@@ -4815,15 +4847,67 @@ impl ShbtWebGpuEngine {
         }
     }
 
+    /// Set interactive camera eye/look-at override without mutating redshift or playback.
+    #[wasm_bindgen]
+    pub fn set_camera_override(
+        &mut self,
+        px: f32,
+        py: f32,
+        pz: f32,
+        lx: f32,
+        ly: f32,
+        lz: f32,
+    ) {
+        if !(px.is_finite() && py.is_finite() && pz.is_finite() && lx.is_finite() && ly.is_finite() && lz.is_finite()) {
+            return;
+        }
+        let eye = [px, py, pz];
+        let target = [lx, ly, lz];
+        let delta = [target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]];
+        let len = (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt();
+        if len > 1.0e-6 {
+            self.camera_override = Some((eye, target));
+        }
+    }
+
     /// Clear the cinematic camera override (back to the procedural orbit).
     #[wasm_bindgen]
     pub fn clear_camera_override(&mut self) {
         self.camera_override = None;
     }
 
+    /// Interactive render mode: 0 = Particle Splats, 1 = WHIM Volumetric, 2 = Cosmic Web Topology.
+    #[wasm_bindgen]
+    pub fn set_render_mode(&mut self, mode: u32) {
+        self.render_mode = mode.min(2);
+    }
+
+    /// Coordinate representation: 0 = Real-Space, 1 = RSD, 2 = 2LPT.
+    #[wasm_bindgen]
+    pub fn set_rsd_mode(&mut self, mode: u32) {
+        self.rsd_mode = mode.min(2);
+    }
+
+    /// 2D Slab Tomography Slicer toggle and normalized depth in [0, 1].
+    #[wasm_bindgen]
+    pub fn set_slab_slicer(&mut self, active: bool, depth: f32) {
+        self.slab_active = active;
+        if depth.is_finite() {
+            self.slab_depth = depth.clamp(0.0, 1.0);
+        }
+    }
+
+    /// Split-screen SHBT vs LCDM comparison viewport toggle.
+    #[wasm_bindgen]
+    pub fn set_split_lcdm(&mut self, enabled: bool) {
+        self.split_lcdm = enabled;
+    }
+
     #[wasm_bindgen]
     pub fn set_speed(&mut self, speed: f64) {
-        self.timeline.speed = speed;
+        if speed.is_finite() {
+            self.timeline.speed = speed.clamp(0.0, 1000.0);
+        }
     }
 
     #[wasm_bindgen]
@@ -4841,7 +4925,9 @@ impl ShbtWebGpuEngine {
     /// 1.0 = flat boundary CFT torus [0, 2pi)^2.
     #[wasm_bindgen]
     pub fn set_unwrap_transition(&mut self, value: f32) {
-        self.unwrap_transition = value.clamp(0.0, 1.0);
+        if value.is_finite() {
+            self.unwrap_transition = value.clamp(0.0, 1.0);
+        }
     }
 
     /// Enable/disable Channel A (visible) and Channel B (dark ghost).
@@ -5038,6 +5124,8 @@ impl ShbtWebGpuEngine {
              \"glitchEnabled\":{},\"glitchIntensity\":{:.3},\
              \"sandboxObservers\":{},\"viewportSplit\":{},\
              \"soundSpeedScale\":{:.3},\"percolationScale\":{:.3},\
+             \"renderMode\":{},\"rsdMode\":{},\"slabActive\":{},\"slabDepth\":{:.3},\
+             \"splitLcdm\":{},\"showObservers\":{},\"playing\":{},\"speed\":{:.3},\
              \"redshift\":{:.6e},{}}}",
             jnum(m.redshift),
             jnum(m.scale_factor),
@@ -5070,6 +5158,14 @@ impl ShbtWebGpuEngine {
             self.controls.viewport_split_mode,
             jnum(self.controls.sound_speed_scale as f64),
             jnum(self.controls.percolation_threshold_scale as f64),
+            self.render_mode,
+            self.rsd_mode,
+            self.slab_active,
+            jnum(self.slab_depth as f64),
+            self.split_lcdm,
+            self.show_observers,
+            self.timeline.playing,
+            jnum(self.timeline.speed),
             jnum(m.redshift),
             m.uiipm.to_json_fields(),
         )
@@ -5372,15 +5468,41 @@ impl ShbtWebGpuEngine {
 
     /// Headless engine for CI benchmarking and native runners (no surface).
     pub async fn headless(num_particles: u32) -> Result<Self, String> {
-        let instance = Instance::new(InstanceDescriptor::default());
-        let adapter = instance
+        let primary = Instance::new(InstanceDescriptor {
+            backends: Backends::PRIMARY,
+            ..Default::default()
+        });
+        let adapter = match primary
             .request_adapter(&RequestAdapterOptions {
                 power_preference: PowerPreference::HighPerformance,
                 compatible_surface: None,
                 force_fallback_adapter: false,
             })
             .await
-            .ok_or("no WebGPU adapter available")?;
+        {
+            Some(a) => a,
+            None => match primary
+                .request_adapter(&RequestAdapterOptions {
+                    power_preference: PowerPreference::HighPerformance,
+                    compatible_surface: None,
+                    force_fallback_adapter: true,
+                })
+                .await
+            {
+                Some(a) => a,
+                None => {
+                    let fallback = Instance::new(InstanceDescriptor::default());
+                    fallback
+                        .request_adapter(&RequestAdapterOptions {
+                            power_preference: PowerPreference::HighPerformance,
+                            compatible_surface: None,
+                            force_fallback_adapter: false,
+                        })
+                        .await
+                        .ok_or("no WebGPU adapter available")?
+                }
+            },
+        };
         let (device, queue) = adapter
             .request_device(
                 &DeviceDescriptor {

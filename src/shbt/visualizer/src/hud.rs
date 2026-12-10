@@ -580,14 +580,17 @@ pub struct SimulationControls {
 }
 
 impl SimulationControls {
-    /// Clamp every field into its thermodynamic control bounds.
+    /// Clamp every field into its thermodynamic control bounds (non-finite
+    /// values fall back to their canonical defaults).
     pub fn clamped(mut self) -> Self {
-        self.sound_speed_scale = self.sound_speed_scale.clamp(0.0, 3.0);
-        self.percolation_threshold_scale =
-            self.percolation_threshold_scale.clamp(0.5, 2.0);
-        self.lensing_strength = self.lensing_strength.clamp(0.0, 5.0);
-        self.chromatic_dispersion = self.chromatic_dispersion.clamp(0.0, 0.5);
-        self.target_redshift = self.target_redshift.clamp(-0.999, 1.0e14);
+        let fin = |v: f32, default: f32, lo: f32, hi: f32| -> f32 {
+            if v.is_finite() { v.clamp(lo, hi) } else { default }
+        };
+        self.sound_speed_scale = fin(self.sound_speed_scale, 1.0, 0.0, 3.0);
+        self.percolation_threshold_scale = fin(self.percolation_threshold_scale, 1.0, 0.5, 2.0);
+        self.lensing_strength = fin(self.lensing_strength, 0.025, 0.0, 5.0);
+        self.chromatic_dispersion = fin(self.chromatic_dispersion, 0.25, 0.0, 0.5);
+        self.target_redshift = fin(self.target_redshift, -0.999, -0.999, 1.0e14);
         self
     }
 }

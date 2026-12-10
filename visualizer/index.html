@@ -101,10 +101,11 @@
     position: absolute; top: 24px; left: 5px; writing-mode: vertical-rl;
     font: 10px/1 ui-monospace, Consolas, monospace; color: #9db7dd;
   }
-  /* Short viewports (e.g. 1280x720): densify the telemetry panel so the control card
-     keeps usable height; the card itself scrolls internally if still too tall. */
-  @media (max-height: 820px) {
-    #left-dock { gap: 8px; }
+  /* Short/compact desktop viewports (e.g. 1280x720): densify the telemetry panel
+     so the control card keeps usable height and the phase banner never overlaps
+     the left dock or right status/telemetry cards. */
+  @media (max-height: 820px), (max-width: 1440px) {
+    #left-dock { gap: 8px; width: 300px; }
     #hud { padding: 6px 10px; }
     #hud h1 { margin: 0 0 4px; font-size: 12px; }
     .metric { margin: 3px 0; }
@@ -113,6 +114,33 @@
     .bar { height: 5px; }
     #invariants { margin-top: 5px; }
     #controls { padding: 5px 8px; }
+    #phase-banner { box-sizing: border-box; font-size: 11px; padding: 4px 10px;
+                    max-width: calc(100vw - 660px); overflow: hidden; text-overflow: ellipsis; }
+  }
+  #bao-caliper-overlay {
+    position: absolute; inset: 0; pointer-events: none; display: none; z-index: 6;
+  }
+  #split-lcdm-overlay {
+    position: absolute; inset: 0; pointer-events: none; display: none; z-index: 6;
+  }
+  #split-lcdm-overlay .split-tag {
+    position: absolute; top: 64px; padding: 4px 10px; border-radius: 6px;
+    background: rgba(8, 14, 28, .85); border: 1px solid #00e5ff;
+    font: 700 11px/1.2 ui-monospace, Consolas, monospace; color: #00e5ff;
+  }
+  #inspector-popup {
+    position: absolute; right: 10px; bottom: 10px; width: 290px; padding: 8px 10px;
+    background: rgba(8, 14, 28, .92); border: 1px solid #00e5ff; border-radius: 8px;
+    font: 11px/1.45 ui-monospace, Consolas, monospace; color: #d9e8ff;
+    display: none; z-index: 15; box-shadow: 0 4px 16px rgba(0, 0, 0, .6);
+  }
+  #inspector-popup .insp-hdr {
+    display: flex; justify-content: space-between; align-items: center;
+    color: #00e5ff; font-weight: 700; margin-bottom: 4px;
+  }
+  #inspector-close {
+    background: transparent; border: 1px solid #33507f; color: #cfe3ff;
+    padding: 0 5px; font-size: 11px; line-height: 1.3; cursor: pointer;
   }
 </style>
 </head>
@@ -216,7 +244,7 @@
   </div>
   <div class="row">
     <span class="pair"><span>&delta;<sub>disp</sub></span>
-    <input id="slider-dispersion" type="range" min="0" max="1" step="0.02" value="0.25"
+    <input id="slider-dispersion" type="range" min="0" max="1" step="0.01" value="0.25"
            style="width:130px" title="chromatic dispersion, - and =">
     <span id="dispersion-label">0.25</span></span>
     <span class="pair"><span>glow</span>
@@ -265,7 +293,7 @@
     <summary style="cursor:pointer;color:#8fb8ff;font-size:11px;margin-top:7px">UIIPM projection &#977; (Stinespring angle)</summary>
     <div class="row">
       <span>&#977;</span>
-      <input id="slider-theta" type="range" min="0" max="1.5707963" step="0.0001" value="0.987855"
+      <input id="slider-theta" type="range" min="0" max="1.5707963" step="0.000001" value="0.987855"
              style="width:150px" title="Stinespring angle: eta_A = cos^2, eta_D = sin^2; default asin(sqrt(23/33))">
       <span id="theta-label">0.987855</span>
       <label><input type="checkbox" id="pure-dark-lock" title="Pure-Dark lock: theta = pi/2, eta_A = 0"> Pure-Dark&nbsp;Lock</label>
@@ -293,6 +321,30 @@
   <div class="ps-title">Phase-Space Density (x, v&#8339;)</div>
   <div class="ps-x">x &rarr;</div>
   <div class="ps-v">v&#8339; &uarr;</div>
+</div>
+
+<div id="bao-caliper-overlay" aria-hidden="true">
+  <svg width="100%" height="100%" viewBox="0 0 1000 1000" preserveAspectRatio="none">
+    <circle cx="500" cy="500" r="147.5" fill="none" stroke="#00ffcc" stroke-width="1.5" stroke-dasharray="8 6" opacity="0.85"/>
+    <line x1="352.5" y1="500" x2="647.5" y2="500" stroke="#00ffcc" stroke-width="1.2" opacity="0.7"/>
+    <line id="bao-caliper-line" x1="500" y1="500" x2="500" y2="500" stroke="#ffb42e" stroke-width="2" visibility="hidden"/>
+  </svg>
+  <div id="bao-caliper-label" style="position:absolute;left:50%;top:64%;transform:translateX(-50%);padding:3px 10px;background:rgba(8,14,28,.88);border:1px solid #00ffcc;border-radius:6px;font:700 11px/1.3 ui-monospace,Consolas,monospace;color:#00ffcc">
+    BAO Sound Horizon Caliper: r<sub>s</sub> &approx; 147.5 Mpc
+  </div>
+</div>
+
+<div id="split-lcdm-overlay" aria-hidden="true">
+  <div class="split-tag" style="left:calc(50% - 175px)">SHBT (UIIPM / Lensed)</div>
+  <div class="split-tag" style="left:calc(50% + 14px);border-color:#8fb8ff;color:#8fb8ff">&Lambda;CDM Reference</div>
+</div>
+
+<div id="inspector-popup" aria-hidden="true">
+  <div class="insp-hdr">
+    <span>3D RAYCAST INSPECTOR</span>
+    <button id="inspector-close" title="Close inspector">&times;</button>
+  </div>
+  <div id="inspector-body">Click cosmic web to inspect.</div>
 </div>
 
 <div id="status">initializing&hellip;</div>

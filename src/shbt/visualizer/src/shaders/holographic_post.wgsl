@@ -755,5 +755,22 @@ fn fs_post(in: VertexOutput) -> @location(0) vec4<f32> {
         let diag_uv = vec2<f32>((uv.x - 0.60) / 0.38, (uv.y - 0.52) / 0.44);
         composed = textureSampleLevel(phase_space_tex, tex_sampler, diag_uv, 0.0);
     }
+    // Interactive Split-Screen SHBT (left) vs LCDM unlensed reference (right)
+    // gated by params._pad0 > 0.5 (0.0 in canonical default rendering).
+    if (params._pad0 > 0.5) {
+        let div_half = 1.5 / max(params.screen_size.x, 1.0);
+        if (abs(uv.x - 0.5) < div_half) {
+            composed = vec4<f32>(0.0, 0.90, 1.0, 1.0);
+        } else if (uv.x > 0.5) {
+            let unlensed = textureSampleLevel(channel_a_tex, tex_sampler, uv, 0.0).rgb;
+            let lcdm_tonemapped = unlensed / (vec3<f32>(1.0) + unlensed);
+            let lcdm_grade = vec3<f32>(
+                lcdm_tonemapped.r * 0.72 + 0.02,
+                lcdm_tonemapped.g * 0.88 + 0.03,
+                lcdm_tonemapped.b * 1.15 + 0.06
+            );
+            composed = vec4<f32>(clamp(lcdm_grade, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
+        }
+    }
     return composed;
 }

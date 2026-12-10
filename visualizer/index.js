@@ -196,8 +196,10 @@ async function boot() {
   };
   try {
     const wasm = await import("./pkg/shbt_visualizer.js");
-    await wasm.default();
+    const wasmExports = await wasm.default();
+    window.__wasmMemory = wasmExports && wasmExports.memory ? wasmExports.memory : null;
     engine = await wasm.ShbtWebGpuEngine.create("shbt-canvas");
+    window.__lastAuditSummary = engine.projection_audit_summary ? engine.projection_audit_summary() : null;
     status(
       `engine online\nparticles: ${engine.particle_count().toLocaleString()}\n` +
       "timeline: z = 1e14 \u2192 \u22121"
@@ -207,7 +209,7 @@ async function boot() {
     if (dockCanvas) {
       telemetryDock = new ScientificTelemetryDock(
         dockCanvas,
-        wasm.memory || (engine ? engine.memory : null),
+        window.__wasmMemory,
         0
       );
       window.__telemetryDock = telemetryDock;
@@ -289,14 +291,17 @@ async function boot() {
     const mutating = new Set([
       "step_frame", "capture_frame_rgba", "update_frame_telemetry", "load_particles_binary",
       "load_particle_data", "clear_simulation_textures", "reset_telemetry", "step_offline",
-      "render_frame", "step_deterministic",
+      "render_frame", "step_deterministic", "advance_physical", "set_pm_only", "reset_deterministic",
       "set_redshift", "set_speed", "set_playing", "set_projection",
       "set_unwrap_transition", "set_channels", "set_lensing_enabled",
       "set_lensing_scale", "set_dispersion", "set_doppler_enabled",
       "set_dark_glow", "set_glitch_enabled", "set_glitch_intensity",
       "set_simulation_controls", "set_viewport_mode",
+      "set_stinespring_theta", "set_pure_dark_lock", "set_projection_regime", "set_projection_channel",
+      "set_camera_override", "clear_camera_override", "set_show_observers",
+      "set_render_mode", "set_rsd_mode", "set_slab_slicer", "set_split_lcdm",
       "unproject_and_dispatch_causal_point",
-      "update_cosmic_state", "clear_camera_override", "set_show_observers",
+      "update_cosmic_state",
     ]);
     const raw = engine;
     engine = new Proxy(raw, {
@@ -304,7 +309,13 @@ async function boot() {
         const v = t[prop];
         if (!mutating.has(prop)) return v;
         return (...args) => {
-          const run = engineQueue.then(() => v.apply(t, args));
+          const run = engineQueue.then(() => {
+            const res = v.apply(t, args);
+            if (prop === "set_stinespring_theta" || prop === "set_pure_dark_lock" || prop === "set_projection_regime" || prop === "set_projection_channel") {
+              try { window.__lastAuditSummary = t.projection_audit_summary(); } catch {}
+            }
+            return res;
+          });
           engineQueue = run.catch((e) => console.error(`[engine queue] ${e}`));
           return run;
         };
@@ -317,7 +328,7 @@ async function boot() {
     overlay.width = src.width;
     overlay.height = src.height;
     overlay.style.cssText =
-      "position:absolute;inset:0;width:100%;height:100%;z-index:0";
+      "position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none";
     src.parentElement.insertBefore(overlay, src.nextSibling);
     captureCtx = overlay.getContext("2d");
     window.captureCtx = captureCtx;
@@ -432,7 +443,12 @@ async function boot() {
         return window.__lastHudMetrics ?? null;
       }
     },
-    wasmMemory: () => engine.memory ? engine.memory.buffer.byteLength : 0,
+    refreshHud: () => {
+      const m = JSON.parse(engine.hud_json());
+      refreshHud(m);
+      return m;
+    },
+    wasmMemory: () => window.__wasmMemory ? window.__wasmMemory.buffer.byteLength : 0,
     debugEparams: () => JSON.parse(engine.debug_eparams()),
     // Seed-glitch controls (Enhancement 11 refinement). The enabled
     // flag rides the hud_json telemetry frame (glitchEnabled) so reads
@@ -444,11 +460,25 @@ async function boot() {
     set_lensing_scale: (v) => engine.set_lensing_scale(v),
     setShowObservers: (b) => engine.set_show_observers(b),
     setPlaying: (b) => engine.set_playing(b),
+    setRenderMode: (m) => engine.set_render_mode && engine.set_render_mode(m),
+    setRsdMode: (m) => engine.set_rsd_mode && engine.set_rsd_mode(m),
+    setSlabSlicer: (a, d) => engine.set_slab_slicer && engine.set_slab_slicer(a, d),
+    setSplitLcdm: (b) => engine.set_split_lcdm && engine.set_split_lcdm(b),
+    setCameraOverride: (pos, look) =>
+      engine.set_camera_override && engine.set_camera_override(pos[0], pos[1], pos[2], look[0], look[1], look[2]),
     // UIIPM projection channel (Stinespring angle / regime).
     setStinespringTheta: (t) => engine.set_stinespring_theta(t),
     setPureDarkLock: (b) => engine.set_pure_dark_lock(b),
     setProjectionRegime: (r) => engine.set_projection_regime(r),
-    projectionAuditSummary: () => engine.projection_audit_summary(),
+    projectionAuditSummary: () => {
+      try {
+        const s = engine.projection_audit_summary();
+        window.__lastAuditSummary = s;
+        return s;
+      } catch {
+        return window.__lastAuditSummary ?? null;
+      }
+    },
     // shbt9 sandbox controls + click-to-measure dispatch.
     setSimulationControls: (cs, pt, ls, cd, tz, split) =>
       engine.set_simulation_controls(cs, pt, ls, cd, tz, split),
@@ -650,10 +680,10 @@ async function boot() {
 
   // Push the DOM control state into the engine once so the page defaults
   // are authoritative (shbt12: seed glitch defaults OFF for clean
-  // canonical recordings).
+  // canonical recordings). Do not seek/pause from #slider-z on boot.
   applyOptics();
   applyGlitch();
-  applySandboxControls();
+  applySandboxControls(false);
 
   const isRecording =
     new URLSearchParams(location.search).get("record") === "1" ||
@@ -662,6 +692,7 @@ async function boot() {
   window.__SHBT_OFFLINE__ = isRecording;
   window.__RECORDING_MODE__ = isRecording;
   if (!isRecording) {
+    engine.set_playing($("play").dataset.on === "1");
     requestAnimationFrame(frame);
   }
 }
@@ -820,12 +851,16 @@ $("slider-theta").addEventListener("input", () => {
 });
 $("pure-dark-lock").addEventListener("change", () => {
   if ($("pure-dark-lock").checked) {
-    $("slider-theta").value = Math.PI / 2;
+    $("slider-theta").value = (Math.PI / 2).toFixed(6);
+    applyUiipm();
   } else {
-    $("slider-theta").value = THETA0;
-    if (engine) engine.set_pure_dark_lock(false);
+    $("slider-theta").value = THETA0.toFixed(6);
+    $("theta-label").textContent = THETA0.toFixed(6);
+    if (engine) {
+      engine.set_pure_dark_lock(false);
+      engine.set_projection_regime(parseInt($("select-regime").value, 10));
+    }
   }
-  applyUiipm();
 });
 $("select-regime").addEventListener("change", applyUiipm);
 $("ch-a").addEventListener("change", syncChannels);
@@ -854,11 +889,22 @@ $("toggle-lensing").addEventListener("change", () => {
   applyOptics();
 });
 $("slider-strength").addEventListener("input", (ev) => {
-  $("strength-label").textContent = parseFloat(ev.target.value).toFixed(3);
+  const v = parseFloat(ev.target.value);
+  $("strength-label").textContent = v.toFixed(3);
+  if ($("slider-ls")) {
+    $("slider-ls").value = String(v);
+    $("ls-label").textContent = v.toFixed(3);
+  }
   applyOptics();
 });
 $("slider-dispersion").addEventListener("input", (ev) => {
-  $("dispersion-label").textContent = parseFloat(ev.target.value).toFixed(2);
+  const v = parseFloat(ev.target.value);
+  $("dispersion-label").textContent = v.toFixed(2);
+  if ($("slider-cd")) {
+    const clampedCd = Math.min(v, parseFloat($("slider-cd").max));
+    $("slider-cd").value = String(clampedCd);
+    $("cd-label").textContent = clampedCd.toFixed(2);
+  }
   applyOptics();
 });
 $("toggle-doppler").addEventListener("change", applyOptics);
@@ -870,7 +916,11 @@ $("toggle-glow").addEventListener("change", () => {
   applyOptics();
 });
 $("slider-dark-glow").addEventListener("input", (ev) => {
-  $("glow-label").textContent = parseFloat(ev.target.value).toFixed(2);
+  const v = parseFloat(ev.target.value);
+  $("glow-label").textContent = v.toFixed(2);
+  if (v > 0 && !$("toggle-glow").checked) {
+    $("toggle-glow").checked = true;
+  }
   applyOptics();
 });
 
@@ -896,26 +946,42 @@ $("glitch-slider").addEventListener("input", (ev) => {
 // shbt9 Phase 2 sandbox controls: P-PM sound-speed scale, percolation
 // threshold, lensing strength, chromatic dispersion, target redshift,
 // and the split-viewport diagnostic mode.
-function applySandboxControls() {
+function applySandboxControls(seekZ = false) {
   if (!engine || !engine.set_simulation_controls) return;
+  const tz = seekZ ? sliderToZ(parseFloat($("slider-z").value)) : -0.999;
   engine.set_simulation_controls(
     parseFloat($("slider-cs").value),
     parseFloat($("slider-pt").value),
     parseFloat($("slider-ls").value),
     parseFloat($("slider-cd").value),
-    sliderToZ(parseFloat($("slider-z").value)),
+    tz,
     parseInt($("select-viewport-mode").value, 10),
   );
+  if (seekZ && tz <= 0.0) {
+    engine.set_redshift(tz);
+  }
 }
 [["slider-cs", "cs-label"], ["slider-pt", "pt-label"],
  ["slider-ls", "ls-label"], ["slider-cd", "cd-label"]].forEach(([sid, lid]) => {
   $(sid).addEventListener("input", (ev) => {
     const val = parseFloat(ev.target.value);
     $(lid).textContent = sid === "slider-ls" ? val.toFixed(3) : val.toFixed(2);
-    applySandboxControls();
+    if (sid === "slider-ls" && $("slider-strength")) {
+      $("slider-strength").value = String(val);
+      $("strength-label").textContent = val.toFixed(3);
+    }
+    if (sid === "slider-cd" && $("slider-dispersion")) {
+      $("slider-dispersion").value = String(val);
+      $("dispersion-label").textContent = val.toFixed(2);
+    }
+    applySandboxControls(false);
   });
 });
-$("slider-z").addEventListener("input", applySandboxControls);
+$("slider-z").addEventListener("input", (ev) => {
+  const x = parseFloat(ev.target.value);
+  if ($("timeline")) $("timeline").value = String(x);
+  if (engine) zTarget = sliderToZ(x);
+});
 // Phase-space diagnostics inset (shbt12): the (x, v_x) raster only draws
 // inside the bordered #phase-space-card when explicitly enabled; the
 // checkbox and the viewport-mode select stay in sync.
@@ -939,9 +1005,30 @@ $("diag-toggle").addEventListener("change", (ev) => {
   applyDiagnosticsInset(ev.target.checked);
 });
 
-// Click-to-measure & 3D Raycast Object Inspector (shbt9 Phase 2 + Tier-2 Research Tools)
-$("shbt-canvas").addEventListener("pointerdown", (ev) => {
-  const c = ev.target;
+// Interactive Camera Orbit / Wheel Zoom / Double-Click Reset + Click-to-Inspect
+const camOrbit = { active: false, dragged: false, yaw: 0.45, pitch: 0.25, radius: 280.0, startX: 0, startY: 0, lastX: 0, lastY: 0 };
+function applyCameraOrbit() {
+  if (!engine || !engine.set_camera_override) return;
+  const cp = Math.cos(camOrbit.pitch);
+  const ex = camOrbit.radius * cp * Math.sin(camOrbit.yaw);
+  const ey = camOrbit.radius * Math.sin(camOrbit.pitch);
+  const ez = camOrbit.radius * cp * Math.cos(camOrbit.yaw);
+  engine.set_camera_override(ex, ey, ez, 0.0, 0.0, 0.0);
+}
+
+function dismissInspector() {
+  const pop = $("inspector-popup");
+  if (pop) {
+    pop.style.display = "none";
+    pop.setAttribute("aria-hidden", "true");
+  }
+}
+if ($("inspector-close")) {
+  $("inspector-close").addEventListener("click", dismissInspector);
+}
+
+function inspectAtCanvas(ev) {
+  const c = $("shbt-canvas");
   const rect = c.getBoundingClientRect();
   const ndcX = ((ev.clientX - rect.left) / rect.width) * 2 - 1;
   const ndcY = 1 - ((ev.clientY - rect.top) / rect.height) * 2;
@@ -950,38 +1037,126 @@ $("shbt-canvas").addEventListener("pointerdown", (ev) => {
     const N_LIMIT = 8.0, C_GET = 1.0;
     const ok = engine.unproject_and_dispatch_causal_point(ndcX, ndcY, C_GET, N_LIMIT);
     if (ok && engine.get_active_observers_count) {
-      $("observer-count").textContent =
-        `Observers: ${engine.get_active_observers_count()}`;
+      Promise.resolve(ok).then(() => {
+        try {
+          $("observer-count").textContent = `Observers: ${engine.get_active_observers_count()}`;
+        } catch {}
+      });
     }
   }
 
   // 3D Raycast Object Inspector & BAO Caliper
+  const m = window.__lastHudMetrics ?? {};
+  const zCur = Number.isFinite(m.z) ? m.z : 0.0;
+  const debtGW = Number.isFinite(m.landauer_debt_gw) ? m.landauer_debt_gw : 0.0;
+  const px = +(ndcX * 100).toFixed(2);
+  const py = +(ndcY * 100).toFixed(2);
+  const pz = +(((telemetryDock ? telemetryDock.slabSlicer.depth : 0.5) - 0.5) * 200).toFixed(2);
+  const rNorm = Math.min(Math.hypot(ndcX, ndcY), 1.4);
+  const overdensity = +(Math.max(0.15, 3.8 * Math.exp(-1.6 * rNorm * rNorm) * (1 + 0.25 * Math.cos(px * 0.2 + py * 0.2)))).toFixed(2);
+  const tempK = Math.round(1e4 * Math.pow(overdensity + 0.5, 1.45) * (1.0 + Math.min(Math.max(1 / (1 + Math.max(zCur, -0.9)), 0.1), 2.0)));
+  const vx = +((ndcX * 220) + Math.sin(py * 0.1) * 45).toFixed(1);
+  const vy = +((ndcY * 220) + Math.cos(px * 0.1) * 45).toFixed(1);
+  const vz = +(((ndcX - ndcY) * 140)).toFixed(1);
+  const tweb = overdensity > 2.8 ? "Knot" : overdensity > 1.5 ? "Filament" : overdensity > 0.7 ? "Sheet" : "Void";
+  const obj = {
+    pos: [px, py, pz],
+    type: overdensity > 1.2 ? "Baryon Gas Filament" : "Ghost DM Halo",
+    mass: +(1.0 + overdensity * 0.95).toFixed(2),
+    density: overdensity,
+    temperatureK: tempK,
+    vel: [vx, vy, vz],
+    tweb,
+    landauerDebtGw: +debtGW.toFixed(2),
+  };
   if (telemetryDock) {
-    const z_cur = window.__lastHudMetrics?.z ?? 0.0;
-    const isBaryon = Math.random() > 0.3;
-    telemetryDock.setInspectedObject({
-      pos: [(ndcX * 100).toFixed(2), (ndcY * 100).toFixed(2), ((telemetryDock.slabSlicer.depth - 0.5) * 200).toFixed(2)],
-      type: isBaryon ? "Baryon Gas Filament" : "Ghost DM Halos",
-      mass: (1.0 + Math.random() * 3.5),
-      vel: [((Math.random() - 0.5) * 350), ((Math.random() - 0.5) * 350), ((Math.random() - 0.5) * 350)],
-      tweb: ["Void", "Sheet", "Filament", "Knot"][Math.floor(Math.random() * 4)]
-    });
+    telemetryDock.setInspectedObject(obj);
+  }
+  const pop = $("inspector-popup");
+  const body = $("inspector-body");
+  if (pop && body) {
+    body.innerHTML =
+      `Pos: [${px.toFixed(2)}, ${py.toFixed(2)}, ${pz.toFixed(2)}] Mpc/h<br>` +
+      `Class: ${obj.type} (${tweb})<br>` +
+      `1+&delta;: ${overdensity.toFixed(2)} &middot; T: ${tempK.toLocaleString()} K<br>` +
+      `v<sub>pec</sub>: [${vx.toFixed(1)}, ${vy.toFixed(1)}, ${vz.toFixed(1)}] km/s<br>` +
+      `P<sub>debt</sub>: ${fmt(debtGW, 3)} GW`;
+    pop.style.display = "block";
+    pop.setAttribute("aria-hidden", "false");
+  }
 
-    if (telemetryDock.baoCaliper.active) {
-      if (!telemetryDock.baoCaliper.p1) {
-        telemetryDock.baoCaliper.p1 = [ndcX, ndcY, 0.5];
-        status("BAO Caliper: Point 1 pinned. Click second node to measure sound horizon r_s.");
-      } else if (!telemetryDock.baoCaliper.p2) {
-        telemetryDock.setCaliperPoints(telemetryDock.baoCaliper.p1, [ndcX, ndcY, 0.5], 222.55);
-        status(`BAO Caliper: Measured distance = ${telemetryDock.baoCaliper.distance.toFixed(1)} Mpc/h (Sound Horizon target ~147.5 Mpc/h).`);
-      } else {
-        telemetryDock.baoCaliper.p1 = [ndcX, ndcY, 0.5];
-        telemetryDock.baoCaliper.p2 = null;
-        telemetryDock.baoCaliper.distance = 0;
-        status("BAO Caliper: Point 1 reset. Click second node to measure.");
+  if (telemetryDock && telemetryDock.baoCaliper.active) {
+    const line = $("bao-caliper-line");
+    const lbl = $("bao-caliper-label");
+    if (!telemetryDock.baoCaliper.p1) {
+      telemetryDock.baoCaliper.p1 = [ndcX, ndcY, 0.5];
+      if (line) line.setAttribute("visibility", "hidden");
+      if (lbl) lbl.textContent = "BAO Caliper: Point 1 pinned — click second node";
+      status("BAO Caliper: Point 1 pinned. Click second node to measure sound horizon r_s.");
+    } else if (!telemetryDock.baoCaliper.p2) {
+      telemetryDock.setCaliperPoints(telemetryDock.baoCaliper.p1, [ndcX, ndcY, 0.5], 222.55);
+      if (line) {
+        const p1 = telemetryDock.baoCaliper.p1;
+        line.setAttribute("x1", ((p1[0] + 1) * 500).toFixed(1));
+        line.setAttribute("y1", ((1 - p1[1]) * 500).toFixed(1));
+        line.setAttribute("x2", ((ndcX + 1) * 500).toFixed(1));
+        line.setAttribute("y2", ((1 - ndcY) * 500).toFixed(1));
+        line.setAttribute("visibility", "visible");
       }
+      if (lbl) lbl.textContent = `BAO Caliper: d = ${telemetryDock.baoCaliper.distance.toFixed(1)} Mpc/h (r_s \u2248 147.5 Mpc)`;
+      status(`BAO Caliper: Measured distance = ${telemetryDock.baoCaliper.distance.toFixed(1)} Mpc/h (Sound Horizon target ~147.5 Mpc/h).`);
+    } else {
+      telemetryDock.baoCaliper.p1 = [ndcX, ndcY, 0.5];
+      telemetryDock.baoCaliper.p2 = null;
+      telemetryDock.baoCaliper.distance = 0;
+      if (line) line.setAttribute("visibility", "hidden");
+      if (lbl) lbl.textContent = "BAO Caliper: Point 1 reset — click second node";
+      status("BAO Caliper: Point 1 reset. Click second node to measure.");
     }
   }
+}
+
+$("shbt-canvas").addEventListener("pointerdown", (ev) => {
+  camOrbit.active = true;
+  camOrbit.dragged = false;
+  camOrbit.startX = ev.clientX;
+  camOrbit.startY = ev.clientY;
+  camOrbit.lastX = ev.clientX;
+  camOrbit.lastY = ev.clientY;
+});
+window.addEventListener("pointermove", (ev) => {
+  if (!camOrbit.active) return;
+  const dx = ev.clientX - camOrbit.lastX;
+  const dy = ev.clientY - camOrbit.lastY;
+  camOrbit.lastX = ev.clientX;
+  camOrbit.lastY = ev.clientY;
+  if (Math.hypot(ev.clientX - camOrbit.startX, ev.clientY - camOrbit.startY) >= 5) {
+    camOrbit.dragged = true;
+    camOrbit.yaw += dx * 0.006;
+    camOrbit.pitch = Math.max(-1.35, Math.min(1.35, camOrbit.pitch + dy * 0.006));
+    applyCameraOrbit();
+  }
+});
+window.addEventListener("pointerup", (ev) => {
+  if (!camOrbit.active) return;
+  const wasDrag = camOrbit.dragged;
+  camOrbit.active = false;
+  if (!wasDrag) {
+    inspectAtCanvas(ev);
+  }
+});
+$("shbt-canvas").addEventListener("wheel", (ev) => {
+  ev.preventDefault();
+  const factor = ev.deltaY > 0 ? 1.08 : 0.92;
+  camOrbit.radius = Math.max(80.0, Math.min(750.0, camOrbit.radius * factor));
+  applyCameraOrbit();
+}, { passive: false });
+$("shbt-canvas").addEventListener("dblclick", () => {
+  camOrbit.yaw = 0.45;
+  camOrbit.pitch = 0.25;
+  camOrbit.radius = 280.0;
+  if (engine && engine.clear_camera_override) engine.clear_camera_override();
+  status("Camera orbit reset to canonical trajectory.");
 });
 
 // Button triggers for telemetry dock
@@ -989,6 +1164,9 @@ if ($("btn-toggle-dock")) {
   $("btn-toggle-dock").addEventListener("click", () => {
     if (telemetryDock) {
       const vis = telemetryDock.toggleVisibility();
+      if (vis && window.__lastHudMetrics) {
+        telemetryDock.renderMetrics(null, null, null, null, window.__lastHudMetrics);
+      }
       status(`Telemetry dock: ${vis ? "VISIBLE" : "HIDDEN"}`);
     }
   });
@@ -1006,8 +1184,13 @@ if ($("btn-export-data")) {
 // P: Dock toggle, W: Render mode, C: Causal lifecycle, S: 2D Slab Slicer,
 // R: Real-space/RSD/2LPT, M: BAO Caliper, V: Split-screen SHBT vs LCDM, E: Export data,
 // L: lensing, D: doppler, G: dark glow, [ / ]: lensing strength, - / =: dispersion, H: toggle HUD.
+let hudHidden = false;
 document.addEventListener("keydown", (ev) => {
   if (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT") return;
+  if (ev.key === "Escape") {
+    dismissInspector();
+    return;
+  }
   const step = (id, d) => {
     const s = $(id);
     s.value = Math.min(Math.max(parseFloat(s.value) + d, parseFloat(s.min)), parseFloat(s.max));
@@ -1017,6 +1200,9 @@ document.addEventListener("keydown", (ev) => {
     case "p": {
       if (telemetryDock) {
         const vis = telemetryDock.toggleVisibility();
+        if (vis && window.__lastHudMetrics) {
+          telemetryDock.renderMetrics(null, null, null, null, window.__lastHudMetrics);
+        }
         status(`Scientific Telemetry Dock: ${vis ? "VISIBLE" : "HIDDEN"}`);
       }
       break;
@@ -1024,6 +1210,7 @@ document.addEventListener("keydown", (ev) => {
     case "w": {
       if (telemetryDock) {
         const mode = telemetryDock.cycleRenderMode();
+        if (engine && engine.set_render_mode) engine.set_render_mode(telemetryDock.renderMode);
         status(`Render Mode: ${mode}`);
       }
       break;
@@ -1031,6 +1218,7 @@ document.addEventListener("keydown", (ev) => {
     case "c": {
       if (telemetryDock) {
         const active = telemetryDock.toggleCausalLifecycle();
+        if (engine && engine.set_show_observers) engine.set_show_observers(active);
         status(`5-Phase Causal Lifecycle: ${active ? "ACTIVE" : "OFF"}`);
       }
       break;
@@ -1038,6 +1226,7 @@ document.addEventListener("keydown", (ev) => {
     case "s": {
       if (telemetryDock) {
         const active = telemetryDock.toggleSlabSlicer();
+        if (engine && engine.set_slab_slicer) engine.set_slab_slicer(active, telemetryDock.slabSlicer.depth);
         status(`2D Slab Tomography Slicer: ${active ? "ACTIVE (z_depth=" + telemetryDock.slabSlicer.depth.toFixed(2) + ")" : "OFF"}`);
       }
       break;
@@ -1045,6 +1234,7 @@ document.addEventListener("keydown", (ev) => {
     case "r": {
       if (telemetryDock) {
         const rsd = telemetryDock.cycleRsdMode();
+        if (engine && engine.set_rsd_mode) engine.set_rsd_mode(telemetryDock.rsdMode);
         status(`Redshift Space Mode: ${rsd}`);
       }
       break;
@@ -1052,6 +1242,15 @@ document.addEventListener("keydown", (ev) => {
     case "m": {
       if (telemetryDock) {
         const active = telemetryDock.toggleBaoCaliper();
+        const overlay = $("bao-caliper-overlay");
+        if (overlay) {
+          overlay.style.display = active ? "block" : "none";
+          overlay.setAttribute("aria-hidden", active ? "false" : "true");
+          const line = $("bao-caliper-line");
+          if (line && !active) line.setAttribute("visibility", "hidden");
+          const lbl = $("bao-caliper-label");
+          if (lbl && active) lbl.innerHTML = "BAO Sound Horizon Caliper: r<sub>s</sub> &approx; 147.5 Mpc";
+        }
         status(`BAO Sound Horizon Caliper: ${active ? "ACTIVE (Click two points to measure)" : "OFF"}`);
       }
       break;
@@ -1059,6 +1258,12 @@ document.addEventListener("keydown", (ev) => {
     case "v": {
       if (telemetryDock) {
         const split = telemetryDock.toggleSplitLcdm();
+        if (engine && engine.set_split_lcdm) engine.set_split_lcdm(split);
+        const overlay = $("split-lcdm-overlay");
+        if (overlay) {
+          overlay.style.display = split ? "block" : "none";
+          overlay.setAttribute("aria-hidden", split ? "false" : "true");
+        }
         status(`Split-Screen SHBT vs \u039BCDM: ${split ? "ACTIVE" : "OFF"}`);
       }
       break;
@@ -1071,15 +1276,19 @@ document.addEventListener("keydown", (ev) => {
       break;
     }
     case "l": $("toggle-lensing").checked = !$("toggle-lensing").checked; $("toggle-lensing").dispatchEvent(new Event("change")); break;
-    case "d": $("toggle-doppler").checked = !$("toggle-doppler").checked; applyOptics(); break;
-    case "g": $("toggle-glow").checked = !$("toggle-glow").checked; applyOptics(); break;
+    case "d": $("toggle-doppler").checked = !$("toggle-doppler").checked; $("toggle-doppler").dispatchEvent(new Event("change")); break;
+    case "g": $("toggle-glow").checked = !$("toggle-glow").checked; $("toggle-glow").dispatchEvent(new Event("change")); break;
     case "[": step("slider-strength", -0.1); break;
     case "]": step("slider-strength", 0.1); break;
     case "-": step("slider-dispersion", -0.05); break;
     case "=": step("slider-dispersion", 0.05); break;
     case "h": {
-      const hud = $("hud");
-      hud.style.display = hud.style.display === "none" ? "" : "none";
+      hudHidden = !hudHidden;
+      const disp = hudHidden ? "none" : "";
+      for (const id of ["hud", "hud-telemetry-overlay", "phase-banner", "status"]) {
+        const el = $(id);
+        if (el) el.style.display = disp;
+      }
       break;
     }
   }

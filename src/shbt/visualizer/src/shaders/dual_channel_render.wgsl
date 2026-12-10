@@ -38,6 +38,12 @@ struct Camera {
     // 1 = Regime I coupled). vis_scale == dark_scale == 1.0 exactly at the
     // canonical lock theta_0 = asin(sqrt(23/33)) = 0.98785499 rad.
     uiipm: vec4<f32>,
+    // Interactive research tools (all 0.0 in canonical default mode):
+    // x: render_mode (0 = Splats, 1 = WHIM Volumetric, 2 = Cosmic Web Topology),
+    // y: rsd_mode (0 = Real-Space, 1 = RSD, 2 = 2LPT),
+    // z: slab_active (0 = off, 1 = 2D tomography slice),
+    // w: slab_depth in [0, 1].
+    research: vec4<f32>,
 };
 
 // Emergent seed defect record (seed_emergence.wgsl output).
@@ -330,6 +336,25 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
 
     // Comoving box [0, box] -> centered world coordinates [-box/2, box/2].
     var world = p.position - vec3<f32>(camera.params.y * 0.5);
+    // Interactive Coordinate Representation (Key R): 0 = Real-Space (canonical),
+    // 1 = Redshift-Space Distortions (line-of-sight peculiar velocity displacement),
+    // 2 = 2LPT Lagrangian displacement field offset.
+    if (camera.research.y > 0.5 && camera.research.y < 1.5) {
+        let los = normalize(world - camera.aux.xyz);
+        let v_los = dot(p.velocity, los);
+        world += los * clamp(v_los * 18.0, -35.0, 35.0);
+    } else if (camera.research.y >= 1.5) {
+        world += clamp(p.velocity * 14.0, vec3<f32>(-30.0), vec3<f32>(30.0));
+    }
+    // Interactive 2D Slab Tomography Slicer (Key S): clip particles outside the
+    // active Z-slice [slab_depth - 0.06, slab_depth + 0.06] in normalized box coords.
+    if (camera.research.z > 0.5) {
+        let u_z = p.position.z / max(camera.params.y, 1.0);
+        if (abs(u_z - camera.research.w) > 0.06) {
+            out.clip_position = vec4<f32>(0.0, 0.0, -2.0, 1.0);
+            return out;
+        }
+    }
     // Boundary unwrapping: blend the depth coordinate onto the screen as
     // unwrap_transition (camera.params.z) goes 0 -> 1.
     world.z *= 1.0 - camera.params.z;
@@ -366,7 +391,7 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
     // Outside ~2.2 sigma the particle is culled before rasterisation.
     let slab_sigma = 0.12 * camera.params.y;
     let slab_u = (clip.w - length(camera.aux.xyz)) / slab_sigma;
-    let slab_w = exp(-slab_u * slab_u);
+    let slab_w = select(exp(-slab_u * slab_u), 1.35, camera.research.z > 0.5);
 
     let z_cam = camera.params.w;
     // Seed condensation window (z in [2, 30]): the only epochs where seed proximity
@@ -415,7 +440,7 @@ fn billboard_vertex(vertex_index: u32, instance_index: u32, dark_pass: bool) -> 
     // Incubation density carried on pad.x. Before incubation ignites (z > 30)
     // or before grid deposit, default to mean density rho_b = 1.0.
     var rho_b = p.pad.y;   // CIC-interpolated incubation density (pad.x is the NGP cell value used by the physics)
-    if (z_cam > 30.0) {
+    if (z_cam > 30.0 || rho_b <= 0.0) {
         rho_b = 1.0;
     }
     // Discriminate between diffuse filaments (rho_b ~ 0.5 - 2.5) where sigma ~ 0
@@ -588,8 +613,31 @@ fn fs_render_dual_channel(in: VertexOutput) -> GBufferOutput {
     let base_planck = bb_lin / max(dot(bb_lin, vec3<f32>(0.2126, 0.7152, 0.0722)), 0.05);
     var base_color = mix(base_planck, col_seed, smoothstep(0.7, 1.8, in.seed_glow));
 
+    // Interactive Render Mode (Key W): 0 = canonical Particle Splats,
+    // 1 = WHIM Volumetric (shock-heated warm-hot gas palette),
+    // 2 = Cosmic Web Topology (T-Web Void/Sheet/Filament/Knot morphology).
+    var mode_gain = 1.0;
+    if (camera.research.x > 0.5 && camera.research.x < 1.5) {
+        let whim_cool = vec3<f32>(0.08, 0.78, 0.92);
+        let whim_warm = vec3<f32>(0.22, 0.96, 0.58);
+        let whim_hot  = vec3<f32>(1.00, 0.52, 0.14);
+        let t_whim = smoothstep(0.5, 4.0, rho_b);
+        base_color = mix(mix(whim_cool, whim_warm, smoothstep(0.3, 1.8, rho_b)), whim_hot, t_whim);
+        mode_gain = 1.25;
+    } else if (camera.research.x >= 1.5) {
+        let c_void = vec3<f32>(0.18, 0.28, 0.92);
+        let c_sheet = vec3<f32>(0.10, 0.75, 1.00);
+        let c_fil = vec3<f32>(0.10, 0.96, 0.68);
+        let c_knot = vec3<f32>(1.00, 0.78, 0.12);
+        var topo = mix(c_void, c_sheet, smoothstep(0.4, 1.1, rho_b));
+        topo = mix(topo, c_fil, smoothstep(1.1, 2.4, rho_b));
+        topo = mix(topo, c_knot, smoothstep(2.4, 4.5, rho_b));
+        base_color = topo;
+        mode_gain = 1.30;
+    }
+
     // Splat emission with clean Gaussian falloff
-    var emission = base_color * (compressed_lum * splat_profile * 1.5 * in.a_gain);
+    var emission = base_color * (compressed_lum * splat_profile * 1.5 * in.a_gain * mode_gain);
 
     // Restrained Landauer corona on active instanton seeds
     if (sigma > 0.7 && !is_dark_branch) {

@@ -55,6 +55,11 @@ export class ShbtWebGpuEngine {
 */
   set_redshift(z: number): void;
 /**
+* Coordinate representation: 0 = Real-Space, 1 = RSD, 2 = 2LPT.
+* @param {number} mode
+*/
+  set_rsd_mode(mode: number): void;
+/**
 * Advance one offline step by delta_a.
 * @param {number} delta_a
 */
@@ -91,10 +96,26 @@ export class ShbtWebGpuEngine {
 */
   set_projection(mode: number): void;
 /**
+* Split-screen SHBT vs LCDM comparison viewport toggle.
+* @param {boolean} enabled
+*/
+  set_split_lcdm(enabled: boolean): void;
+/**
 * Reset deterministic frame counter and telemetry to redshift z.
 * @param {number} z
 */
   reset_telemetry(z: number): void;
+/**
+* Interactive render mode: 0 = Particle Splats, 1 = WHIM Volumetric, 2 = Cosmic Web Topology.
+* @param {number} mode
+*/
+  set_render_mode(mode: number): void;
+/**
+* 2D Slab Tomography Slicer toggle and normalized depth in [0, 1].
+* @param {boolean} active
+* @param {number} depth
+*/
+  set_slab_slicer(active: boolean, depth: number): void;
 /**
 * Lensing strength scale (lambda_lens), clamped to [0.0, 5.0].
 * @param {number} scale
@@ -136,6 +157,16 @@ export class ShbtWebGpuEngine {
 * Reset deterministic frame counter back to z = 100.
 */
   reset_deterministic(): void;
+/**
+* Set interactive camera eye/look-at override without mutating redshift or playback.
+* @param {number} px
+* @param {number} py
+* @param {number} pz
+* @param {number} lx
+* @param {number} ly
+* @param {number} lz
+*/
+  set_camera_override(px: number, py: number, pz: number, lx: number, ly: number, lz: number): void;
 /**
 * Toggle relativistic Doppler beaming + thermal color shift.
 * @param {boolean} enabled
@@ -492,6 +523,7 @@ export interface InitOutput {
   readonly shbtwebgpuengine_render_frame: (a: number, b: number) => void;
   readonly shbtwebgpuengine_reset_deterministic: (a: number) => void;
   readonly shbtwebgpuengine_reset_telemetry: (a: number, b: number) => void;
+  readonly shbtwebgpuengine_set_camera_override: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
   readonly shbtwebgpuengine_set_channels: (a: number, b: number, c: number) => void;
   readonly shbtwebgpuengine_set_dark_glow: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_dispersion: (a: number, b: number) => void;
@@ -507,8 +539,12 @@ export interface InitOutput {
   readonly shbtwebgpuengine_set_projection_regime: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_pure_dark_lock: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_redshift: (a: number, b: number) => void;
+  readonly shbtwebgpuengine_set_render_mode: (a: number, b: number) => void;
+  readonly shbtwebgpuengine_set_rsd_mode: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_simulation_controls: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => void;
+  readonly shbtwebgpuengine_set_slab_slicer: (a: number, b: number, c: number) => void;
   readonly shbtwebgpuengine_set_speed: (a: number, b: number) => void;
+  readonly shbtwebgpuengine_set_split_lcdm: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_stinespring_theta: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_unwrap_transition: (a: number, b: number) => void;
   readonly shbtwebgpuengine_set_viewport_mode: (a: number, b: number) => void;
@@ -564,12 +600,12 @@ export interface InitOutput {
   readonly __wbindgen_malloc: (a: number, b: number) => number;
   readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
   readonly __wbindgen_export_2: WebAssembly.Table;
-  readonly _dyn_core_7d5f0a2ba6a62c33___ops__function__FnMut_______Output______as_wasm_bindgen_4aee28936a69dba3___closure__WasmClosure___describe__invoke___wgpu_4938ca549f17859c___backend__webgpu__webgpu_sys__gen_GpuUncapturedErrorEvent__GpuUncapturedErrorEvent_____: (a: number, b: number, c: number) => void;
-  readonly _dyn_core_7d5f0a2ba6a62c33___ops__function__FnMut_______Output______as_wasm_bindgen_4aee28936a69dba3___closure__WasmClosure___describe__invoke___wasm_bindgen_4aee28936a69dba3___JsValue_____: (a: number, b: number, c: number) => void;
+  readonly _dyn_core_d941ad8722425d2e___ops__function__FnMut_______Output______as_wasm_bindgen_e3a812d265dbe7b2___closure__WasmClosure___describe__invoke___wgpu_e7d5378321898b37___backend__webgpu__webgpu_sys__gen_GpuUncapturedErrorEvent__GpuUncapturedErrorEvent_____: (a: number, b: number, c: number) => void;
+  readonly _dyn_core_d941ad8722425d2e___ops__function__FnMut_______Output______as_wasm_bindgen_e3a812d265dbe7b2___closure__WasmClosure___describe__invoke___wasm_bindgen_e3a812d265dbe7b2___JsValue_____: (a: number, b: number, c: number) => void;
   readonly __wbindgen_add_to_stack_pointer: (a: number) => number;
   readonly __wbindgen_free: (a: number, b: number, c: number) => void;
   readonly __wbindgen_exn_store: (a: number) => void;
-  readonly wasm_bindgen_4aee28936a69dba3___convert__closures__invoke2_mut___wasm_bindgen_4aee28936a69dba3___JsValue__wasm_bindgen_4aee28936a69dba3___JsValue_____: (a: number, b: number, c: number, d: number) => void;
+  readonly wasm_bindgen_e3a812d265dbe7b2___convert__closures__invoke2_mut___wasm_bindgen_e3a812d265dbe7b2___JsValue__wasm_bindgen_e3a812d265dbe7b2___JsValue_____: (a: number, b: number, c: number, d: number) => void;
 }
 
 export type SyncInitInput = BufferSource | WebAssembly.Module;

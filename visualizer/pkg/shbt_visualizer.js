@@ -212,11 +212,11 @@ function makeMutClosure(arg0, arg1, dtor, f) {
     return real;
 }
 function __wbg_adapter_26(arg0, arg1, arg2) {
-    wasm._dyn_core_7d5f0a2ba6a62c33___ops__function__FnMut_______Output______as_wasm_bindgen_4aee28936a69dba3___closure__WasmClosure___describe__invoke___wgpu_4938ca549f17859c___backend__webgpu__webgpu_sys__gen_GpuUncapturedErrorEvent__GpuUncapturedErrorEvent_____(arg0, arg1, addHeapObject(arg2));
+    wasm._dyn_core_d941ad8722425d2e___ops__function__FnMut_______Output______as_wasm_bindgen_e3a812d265dbe7b2___closure__WasmClosure___describe__invoke___wgpu_e7d5378321898b37___backend__webgpu__webgpu_sys__gen_GpuUncapturedErrorEvent__GpuUncapturedErrorEvent_____(arg0, arg1, addHeapObject(arg2));
 }
 
 function __wbg_adapter_29(arg0, arg1, arg2) {
-    wasm._dyn_core_7d5f0a2ba6a62c33___ops__function__FnMut_______Output______as_wasm_bindgen_4aee28936a69dba3___closure__WasmClosure___describe__invoke___wasm_bindgen_4aee28936a69dba3___JsValue_____(arg0, arg1, addHeapObject(arg2));
+    wasm._dyn_core_d941ad8722425d2e___ops__function__FnMut_______Output______as_wasm_bindgen_e3a812d265dbe7b2___closure__WasmClosure___describe__invoke___wasm_bindgen_e3a812d265dbe7b2___JsValue_____(arg0, arg1, addHeapObject(arg2));
 }
 
 let cachedFloat32Memory0 = null;
@@ -263,8 +263,8 @@ function handleError(f, args) {
         wasm.__wbindgen_exn_store(addHeapObject(e));
     }
 }
-function __wbg_adapter_440(arg0, arg1, arg2, arg3) {
-    wasm.wasm_bindgen_4aee28936a69dba3___convert__closures__invoke2_mut___wasm_bindgen_4aee28936a69dba3___JsValue__wasm_bindgen_4aee28936a69dba3___JsValue_____(arg0, arg1, addHeapObject(arg2), addHeapObject(arg3));
+function __wbg_adapter_445(arg0, arg1, arg2, arg3) {
+    wasm.wasm_bindgen_e3a812d265dbe7b2___convert__closures__invoke2_mut___wasm_bindgen_e3a812d265dbe7b2___JsValue__wasm_bindgen_e3a812d265dbe7b2___JsValue_____(arg0, arg1, addHeapObject(arg2), addHeapObject(arg3));
 }
 
 const ShbtWebGpuEngineFinalization = (typeof FinalizationRegistry === 'undefined')
@@ -413,6 +413,13 @@ export class ShbtWebGpuEngine {
         wasm.shbtwebgpuengine_set_redshift(this.__wbg_ptr, z);
     }
     /**
+    * Coordinate representation: 0 = Real-Space, 1 = RSD, 2 = 2LPT.
+    * @param {number} mode
+    */
+    set_rsd_mode(mode) {
+        wasm.shbtwebgpuengine_set_rsd_mode(this.__wbg_ptr, mode);
+    }
+    /**
     * Advance one offline step by delta_a.
     * @param {number} delta_a
     */
@@ -478,11 +485,33 @@ export class ShbtWebGpuEngine {
         wasm.shbtwebgpuengine_set_projection(this.__wbg_ptr, mode);
     }
     /**
+    * Split-screen SHBT vs LCDM comparison viewport toggle.
+    * @param {boolean} enabled
+    */
+    set_split_lcdm(enabled) {
+        wasm.shbtwebgpuengine_set_split_lcdm(this.__wbg_ptr, enabled);
+    }
+    /**
     * Reset deterministic frame counter and telemetry to redshift z.
     * @param {number} z
     */
     reset_telemetry(z) {
         wasm.shbtwebgpuengine_reset_telemetry(this.__wbg_ptr, z);
+    }
+    /**
+    * Interactive render mode: 0 = Particle Splats, 1 = WHIM Volumetric, 2 = Cosmic Web Topology.
+    * @param {number} mode
+    */
+    set_render_mode(mode) {
+        wasm.shbtwebgpuengine_set_render_mode(this.__wbg_ptr, mode);
+    }
+    /**
+    * 2D Slab Tomography Slicer toggle and normalized depth in [0, 1].
+    * @param {boolean} active
+    * @param {number} depth
+    */
+    set_slab_slicer(active, depth) {
+        wasm.shbtwebgpuengine_set_slab_slicer(this.__wbg_ptr, active, depth);
     }
     /**
     * Lensing strength scale (lambda_lens), clamped to [0.0, 5.0].
@@ -565,6 +594,18 @@ export class ShbtWebGpuEngine {
     */
     reset_deterministic() {
         wasm.shbtwebgpuengine_reset_deterministic(this.__wbg_ptr);
+    }
+    /**
+    * Set interactive camera eye/look-at override without mutating redshift or playback.
+    * @param {number} px
+    * @param {number} py
+    * @param {number} pz
+    * @param {number} lx
+    * @param {number} ly
+    * @param {number} lz
+    */
+    set_camera_override(px, py, pz, lx, ly, lz) {
+        wasm.shbtwebgpuengine_set_camera_override(this.__wbg_ptr, px, py, pz, lx, ly, lz);
     }
     /**
     * Toggle relativistic Doppler beaming + thermal color shift.
@@ -1460,12 +1501,12 @@ function __wbg_get_imports() {
         const ret = getObject(arg0) === undefined;
         return ret;
     };
-    imports.wbg.__wbg_WorkerGlobalScope_9af0f1983cb2092e = function(arg0) {
-        const ret = getObject(arg0).WorkerGlobalScope;
-        return addHeapObject(ret);
-    };
     imports.wbg.__wbg_gpu_60b5eb17eb957854 = function(arg0) {
         const ret = getObject(arg0).gpu;
+        return addHeapObject(ret);
+    };
+    imports.wbg.__wbg_WorkerGlobalScope_9af0f1983cb2092e = function(arg0) {
+        const ret = getObject(arg0).WorkerGlobalScope;
         return addHeapObject(ret);
     };
     imports.wbg.__wbg_unmap_f3d18e3fe556feaf = function(arg0) {
@@ -1922,7 +1963,7 @@ function __wbg_get_imports() {
                 const a = state0.a;
                 state0.a = 0;
                 try {
-                    return __wbg_adapter_440(a, state0.b, arg0, arg1);
+                    return __wbg_adapter_445(a, state0.b, arg0, arg1);
                 } finally {
                     state0.a = a;
                 }
@@ -1997,11 +2038,11 @@ function __wbg_get_imports() {
         getInt32Memory0()[arg0 / 4 + 1] = len1;
         getInt32Memory0()[arg0 / 4 + 0] = ptr1;
     };
-    imports.wbg.__wbindgen_closure_wrapper998 = function(arg0, arg1, arg2) {
-        const ret = makeMutClosure(arg0, arg1, 275, __wbg_adapter_26);
+    imports.wbg.__wbindgen_closure_wrapper1162 = function(arg0, arg1, arg2) {
+        const ret = makeMutClosure(arg0, arg1, 277, __wbg_adapter_26);
         return addHeapObject(ret);
     };
-    imports.wbg.__wbindgen_closure_wrapper1284 = function(arg0, arg1, arg2) {
+    imports.wbg.__wbindgen_closure_wrapper1285 = function(arg0, arg1, arg2) {
         const ret = makeMutClosure(arg0, arg1, 281, __wbg_adapter_29);
         return addHeapObject(ret);
     };
