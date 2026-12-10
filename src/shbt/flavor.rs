@@ -482,7 +482,7 @@ impl FlavorMixingEngine {
             evals[2].max(0.0).sqrt(),
         ];
         // Ensure ordering y1 <= y2 <= y3
-        s_vals.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        s_vals.sort_by(|a, b| a.total_cmp(b));
         let _y1 = s_vals[0];
         let _y2 = s_vals[1];
         let _y3 = s_vals[2];
@@ -588,8 +588,17 @@ impl FlavorMixingEngine {
             .mul(u_pmns.data[1][1].conj()))
         .im;
 
-        let delta_cp = (j_pmns / (s12_sq.sqrt() * (1.0 - s12_sq).sqrt() * s23_sq.sqrt() * (1.0 - s23_sq).sqrt() * s13_sq.sqrt() * (1.0 - s13_sq)))
-            .asin();
+        let denom = s12_sq.sqrt()
+            * (1.0 - s12_sq).max(0.0).sqrt()
+            * s23_sq.sqrt()
+            * (1.0 - s23_sq).max(0.0).sqrt()
+            * s13_sq.sqrt()
+            * (1.0 - s13_sq).max(0.0);
+        let delta_cp = if denom > 0.0 {
+            (j_pmns / denom).clamp(-1.0, 1.0).asin()
+        } else {
+            0.0
+        };
 
         (u_pmns, s_e, s_nu, s12_sq, s23_sq, s13_sq, delta_cp)
     }

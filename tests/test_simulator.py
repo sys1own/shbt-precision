@@ -59,7 +59,11 @@ def _import_simulate():
 
 def _run_cli(args: list[str]) -> subprocess.CompletedProcess:
     env = os.environ.copy()
-    env["PYTHONPATH"] = os.pathsep.join([str(REPO_ROOT), str(TARGET_RELEASE)])
+    existing_pp = env.get("PYTHONPATH", "")
+    parts = [str(REPO_ROOT), str(TARGET_RELEASE)]
+    if existing_pp:
+        parts.append(existing_pp)
+    env["PYTHONPATH"] = os.pathsep.join(parts)
     return subprocess.run(
         [sys.executable, "shbt_simulate.py", *args],
         cwd=REPO_ROOT,

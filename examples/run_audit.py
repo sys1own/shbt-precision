@@ -28,7 +28,7 @@ def _to_float(num: int, den: int, decimals: int = 12) -> str:
 
 
 def _write_sim_results(path: Path, macros: dict[str, str]) -> None:
-    """Write LaTeX \providecommand macros to a .tex file."""
+    r"""Write LaTeX \providecommand macros to a .tex file."""
     lines = ["% Simulation-generated macros for SHBT supplementary material\n"]
     for name, value in macros.items():
         lines.append(f"\\providecommand{{\\{name}}}{{{value}}}\n")
@@ -167,7 +167,7 @@ def main() -> int:
         "denominator_prime_conductor": prime_conductor,
         "heavy_seed_abundance_ratio_z7": heavy_seed_abundance_ratio_z7,
         "newton_lock_stationarity_pass": stability["stationarity_passed"],
-        "eta_b": eta_b,
+        "eta_b_precision_cosmology": eta_b,
         "Omega_DM_over_Omega_b": omega_ratio,
         "stability_audit": stability,
     }

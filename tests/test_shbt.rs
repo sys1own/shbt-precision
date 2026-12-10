@@ -57,3 +57,28 @@ fn test_dark_sector_modular_closure() {
     let (numerator, denominator) = shbt_simulator::shbt::StaticBoundary::c_dark_completed_rational();
     assert_eq!((numerator, denominator), (1197103, 362670));
 }
+
+#[test]
+fn test_qcd_pi_is_true_512_bit() {
+    use rug::{float::Constant, Float};
+    let engine = shbt_simulator::shbt::NonPerturbativeQcdEngine::new(512);
+    let pi_ref = Float::with_val(512, Constant::Pi);
+    let diff = Float::with_val(512, &engine.pi - &pi_ref).abs();
+    assert!(diff < Float::with_val(512, 1e-150), "QCD engine pi must be 512-bit MPFR, diff={}", diff);
+}
+
+#[test]
+fn test_mmio_header_rejects_wrong_schema_version() {
+    use shbt_simulator::shbt::export::{crc32_ieee, MmioTelemetryHeader};
+    let hdr = MmioTelemetryHeader::default();
+    let mut bytes = hdr.to_bytes();
+    assert!(MmioTelemetryHeader::from_bytes(&bytes).is_some());
+    // Mutate schema version to 1 and recompute valid CRC32; parser must still reject.
+    bytes[0x04..0x08].copy_from_slice(&1u32.to_le_bytes());
+    let crc = crc32_ieee(&bytes[0x00..0x78]);
+    bytes[0x78..0x7C].copy_from_slice(&crc.to_le_bytes());
+    assert!(
+        MmioTelemetryHeader::from_bytes(&bytes).is_none(),
+        "MmioTelemetryHeader::from_bytes must reject non-canonical schema version"
+    );
+}

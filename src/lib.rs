@@ -1855,9 +1855,9 @@ impl SKScratchpadMultiQubit {
                 let mut phi = Float::with_val(EVAL_PREC, &self.theta);
                 phi /= Float::with_val(EVAL_PREC, 3);
                 if k == 1 {
-                    phi += Float::with_val(EVAL_PREC, 2.0_f64 * std::f64::consts::PI / 3.0_f64);
+                    phi += Float::with_val(EVAL_PREC, rug::float::Constant::Pi) * 2u32 / 3u32;
                 } else if k == 2 {
-                    phi -= Float::with_val(EVAL_PREC, 2.0_f64 * std::f64::consts::PI / 3.0_f64);
+                    phi -= Float::with_val(EVAL_PREC, rug::float::Constant::Pi) * 2u32 / 3u32;
                 }
                 let cos_phi = phi.cos();
                 let mut root_x = Float::with_val(EVAL_PREC, &cos_phi);
@@ -2613,7 +2613,7 @@ impl TopologicalTracker {
 fn su2_braid_matrix(_level: u32) -> Vec<Complex> {
     // SU(2)_k Artin generator: R = [[cos θ, i·sin θ], [i·sin θ, cos θ]]
     // θ = π/4 (calibrated to the SU2_26 sector at 512-bit precision)
-    let theta = Float::with_val(EVAL_PREC, std::f64::consts::PI / 4.0);
+    let theta = Float::with_val(EVAL_PREC, rug::float::Constant::Pi) / 4u32;
     let cos_t = theta.clone().cos();
     let sin_t = theta.sin();
     let i_sin = Complex::with_val(EVAL_PREC, (0, 1)) * Complex::with_val(EVAL_PREC, (&sin_t, 0));
@@ -2658,7 +2658,7 @@ fn so10_braid_matrix(level: u32) -> Vec<Complex> {
     //                              i·sin θ, cos θ  ].
     let h_dual: u32 = 8;
     let denom = Float::with_val(EVAL_PREC, (level + h_dual) as f64);
-    let theta = Float::with_val(EVAL_PREC, std::f64::consts::PI) / denom;
+    let theta = Float::with_val(EVAL_PREC, rug::float::Constant::Pi) / denom;
     let cos_t = theta.clone().cos();
     let sin_t = theta.sin();
     let i_sin = Complex::with_val(EVAL_PREC, (0, 1)) * Complex::with_val(EVAL_PREC, (&sin_t, 0));
@@ -3361,7 +3361,8 @@ impl CircuitCompiler {
         //      = [ cos(θ/2) - i·sin(θ/2)    0                   ]
         //        [ 0                         cos(θ/2) + i·sin(θ/2) ]
         // ---------------------------------------------------------------
-        let theta = Float::with_val(EVAL_PREC, angle_multiplier) * Float::with_val(EVAL_PREC, std::f64::consts::PI);
+        let theta = Float::with_val(EVAL_PREC, angle_multiplier)
+            * Float::with_val(EVAL_PREC, rug::float::Constant::Pi);
         let half_theta = Float::with_val(EVAL_PREC, &theta) / Float::with_val(EVAL_PREC, 2);
         let cos_ht = half_theta.clone().cos();
         let sin_ht = half_theta.sin();
@@ -3414,7 +3415,8 @@ impl CircuitCompiler {
         // it differs fundamentally from the diagonal Rz phase gate and must
         // be synthesized separately through solovay_kitaev_recursive.
         // ---------------------------------------------------------------
-        let theta = Float::with_val(EVAL_PREC, angle_multiplier) * Float::with_val(EVAL_PREC, std::f64::consts::PI);
+        let theta = Float::with_val(EVAL_PREC, angle_multiplier)
+            * Float::with_val(EVAL_PREC, rug::float::Constant::Pi);
         let half_theta = Float::with_val(EVAL_PREC, &theta) / Float::with_val(EVAL_PREC, 2);
         let cos_ht = half_theta.clone().cos();
         let sin_ht = half_theta.sin();

@@ -221,6 +221,10 @@ impl MmioTelemetryHeader {
         if magic != SHBT_MMIO_MAGIC {
             return None;
         }
+        let version = u32::from_le_bytes(bytes[0x04..0x08].try_into().ok()?);
+        if version != SHBT_MMIO_SCHEMA {
+            return None;
+        }
         let crc_stored = u32::from_le_bytes(bytes[0x78..0x7C].try_into().ok()?);
         if crc_stored != crc32_ieee(&bytes[0x00..0x78]) {
             return None;

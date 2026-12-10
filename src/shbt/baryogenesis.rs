@@ -271,9 +271,9 @@ impl BaryogenesisOptimizer {
 
     pub fn new(boundary: StaticBoundary) -> Self {
         let render_charge_vector = [
-            Float::with_val(PREC, (4.0f64 / 3.0).sqrt()),
-            Float::with_val(PREC, -1.0),
-            Float::with_val(PREC, 0.5),
+            Float::with_val(PREC, Float::with_val(PREC, 4u32) / 3u32).sqrt(),
+            Float::with_val(PREC, -1),
+            Float::with_val(PREC, 1u32) / 2u32,
         ];
 
         Self {

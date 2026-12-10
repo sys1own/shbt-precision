@@ -675,7 +675,10 @@ mod uiipm_gates {
         assert_eq!(cp.enforce_interface_budget(3), Err(ProjectionFault::VisibleLandauerViolation));
         assert_eq!(cp.compile_hereditary_x1_defect(10.0), q(0, 1));
         assert_ne!(cp.compile_hereditary_x1_defect(64.0), q(0, 1));
-        assert!(cp.set_stinespring_angle(Float::with_val(MPFR_BITS, -1)).is_err());
+        assert_eq!(
+            cp.set_stinespring_angle(Float::with_val(MPFR_BITS, -1)),
+            Err(ProjectionFault::FramingWeylFault)
+        );
         let cp = cp.with_stinespring_channel(StinespringProjectionChannel::pure_dark());
         assert!(cp.stinespring_channel.is_pure_dark());
         assert_eq!(cp.stinespring_eta_visible(), 0);

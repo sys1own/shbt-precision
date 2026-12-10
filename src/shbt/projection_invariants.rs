@@ -1201,6 +1201,9 @@ impl ProjectionAuditCAbi {
     pub const SIZE_BYTES: usize = 80;
 }
 
+const _: () = assert!(std::mem::size_of::<ProjectionAuditCAbi>() == ProjectionAuditCAbi::SIZE_BYTES);
+const _: () = assert!(std::mem::align_of::<ProjectionAuditCAbi>() == 8);
+
 // ---------------------------------------------------------------------------
 // Serializable universal_projection_audit report (schema uiipm-1.0.0)
 // ---------------------------------------------------------------------------
@@ -2536,5 +2539,21 @@ pub fn run_universal_projection_audit() -> UniversalProjectionAuditReport {
 /// C-ABI struct layout or offset (`StaticBoundaryCAbi` remains 48 bytes).
 #[no_mangle]
 pub extern "C" fn shbt_projection_audit_c_abi() -> ProjectionAuditCAbi {
-    run_universal_projection_audit().to_c_abi()
+    match std::panic::catch_unwind(|| run_universal_projection_audit().to_c_abi()) {
+        Ok(abi) => abi,
+        Err(_) => ProjectionAuditCAbi {
+            abi_version_major: 1,
+            abi_version_minor: 0,
+            fault_mask: u32::MAX,
+            conductor_modulus: 0,
+            primary_modulus: 0,
+            stinespring_eta_a_num: 0,
+            stinespring_eta_a_den: 0,
+            kappa_kz: 0,
+            c_local_bits: 0,
+            tau_kz_as: 0.0,
+            phi_mera_threshold_bits: 0.0,
+            regime_ii_parent_internal_compute: 0.0,
+        },
+    }
 }

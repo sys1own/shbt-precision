@@ -4125,16 +4125,18 @@ scale-free variational and adiabatic horizon bounds, and global chronology prote
 On the canonical affine WZW branch $\widehat{\su}(2)_{26} \times \widehat{\su}(3)_8 \subset \widehat{\so}(10)_{312}$,
 the Sugawara central charges satisfy the exact rational identities
 \begin{equation}
-c_{\su(2)_{26}} = \frac{39}{14}, \quad
-c_{\su(3)_8} = \frac{64}{11}, \quad
-c_{\mathrm{vis}} = \frac{1325}{154}, \quad
-c_{\mathrm{parent}} = \frac{351}{8}, \quad
-c_{\mathrm{coset}} = \frac{21727}{616}, \quad
+\begin{aligned}
+c_{\su(2)_{26}} &= \frac{39}{14}, \qquad
+c_{\su(3)_8} = \frac{64}{11}, \qquad
+c_{\mathrm{vis}} = \frac{1325}{154}, \\
+c_{\mathrm{parent}} &= \frac{351}{8}, \qquad
+c_{\mathrm{coset}} = \frac{21727}{616}, \qquad
 c_{\mathrm{vis}} + c_{\mathrm{parent}} = \frac{32327}{616},
+\end{aligned}
 \label{eq:uiipm-warp-wzw-sum}
 \end{equation}
-strictly distinguishing $32327/616 = 52.478896103896\ldots$ from the legacy rational-label
-typographical value $16186/308 = 8093/154 \approx 52.551948$.
+where $32327/616 = 52.478896103896\ldots$ is the unique exact lowest-terms rational sum
+locked by \texttt{GATE-UIIPM-13}.
 For the globally hyperbolic 3+1D ADM shift-foliation metric
 \begin{equation}
 ds^2 = -\alpha^2 c^2 dt^2 + \delta_{ij}\bigl(dx^i + \beta^i(t,\mathbf{x}) c\,dt\bigr)\bigl(dx^j + \beta^j(t,\mathbf{x}) c\,dt\bigr),
@@ -4246,8 +4248,8 @@ $\mathbb{Z}/2{,}901{,}360\,\mathbb{Z}$ with lanes $\{16,3,5,7,11,157\}$
 (ii)~The exact bare modular ratio $c_{\mathrm{dark}}^{\mathrm{comp}}/12 = 1197103/4352040
 \approx 0.275067$ is a distinct rational quantity from the renormalized
 phenomenological benchmark $\Omega_{\mathrm{DM},0}=0.260000$; the two are never identified.
-Similarly, $c_{\mathrm{vis}} + c_{\mathrm{parent}} = 32327/616$ exactly, superseding the
-legacy rational-label typo $16186/308$.
+Similarly, $c_{\mathrm{vis}} + c_{\mathrm{parent}} = 32327/616$ holds as an exact
+lowest-terms Sugawara identity.
 (iii)~The Section~\ref{sec:observer-succession} freeze of single-bath visible Causal Points at
 $z\to-1$ is unconditional (Theorem~\ref{thm:uiipm-03}); a pinched bipartite algebra
 maintains positive Carnot exergy only while $\beta_{\mathrm{defect}}>\beta_{\mathrm{GH}}$,
@@ -4255,7 +4257,7 @@ and on a single finite screen with full-precision $T_{\mathrm{GH}}(N_{\mathrm{sa
 = \hbar c\sqrt{\pi/(L_P^2 N_{\mathrm{sat}})}/(2\pi k_B) \approx 2.196108\times 10^{-30}\,\mathrm{K}$
 and $E_{\mathrm{GH}}^{\mathrm{screen}} \approx 6.960694\times10^{69}\,\mathrm{J}$,
 a $34.726\,\mathrm{YW}$ draw equilibrates the two baths on
-$\tau_{\mathrm{depl}} \approx 6.3518\times10^{36}\,\mathrm{yr}$ ($6.351756\times10^{36}\,\mathrm{yr}$),
+$\tau_{\mathrm{depl}} \approx 6.3518\times10^{36}\,\mathrm{yr}$ (512-bit MPFR),
 unless the cold sink grows through $\mathcal{G}_\infty$ or branches into Regime~II genesis.
 (iv)~The local observable net is a hyperfinite Type~$\mathrm{III}_1$ factor with no trace; its
 gravitationally dressed crossed product is Type~$\mathrm{II}_1$, so Connes cocycles and the
@@ -9408,7 +9410,7 @@ Regime~II pinch and screen capacity & \(\Delta C_{k\to k+1}^{\mathrm{int}}\equiv
 Semicausal airlock & \(\hat N_+^2=0\), \(\|S_{B\to A}\|_{\mathrm{op}}=0\) & \texttt{Interface\allowbreak Compute\allowbreak Conservation\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_semicausal}\allowbreak\pyvar{_airlock} & \pyvar{interface}\allowbreak\pyvar{_conservation}\allowbreak\pyvar{.hereditary_and}\allowbreak\pyvar{_egress} & 10 \\
 Hereditary invariant and linear egress & \(\Phi_{\mathrm{MERA}}\ge64.0\) bits; \(\tau_{\mathrm{egress}}(100)=1.701\,\mathrm{fs}\), \(\tau_{\mathrm{egress}}(1000)=17.010\,\mathrm{fs}\) & \texttt{Interface\allowbreak Compute\allowbreak Conservation\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_egress}\allowbreak\pyvar{_latency} & \pyvar{interface}\allowbreak\pyvar{_conservation}\allowbreak\pyvar{.hereditary_and}\allowbreak\pyvar{_egress} & 11 \\
 Sub-10~mK Landauer and de Sitter freeze & \(E_L(10\,\mathrm{mK})=9.5699296169\times10^{-26}\,\mathrm{J/bit}\), \(E_L(4.2\,\mathrm{K})=4.0193704391\times10^{-23}\,\mathrm{J/bit}\), \(C_{\mathrm{local}}=6\) bit, \(T_{\mathrm{GH}}\approx2.196108\times10^{-30}\,\mathrm{K}\), \(\tau_{\mathrm{depl}}\approx6.3518\times10^{36}\,\mathrm{yr}\) & \texttt{Projection\allowbreak Thermodynamics\allowbreak Audit}\texttt{::}\allowbreak \pyvar{audit_visible}\allowbreak\pyvar{_lab}\allowbreak\pyvar{_falsification} & \pyvar{thermodynamics}\allowbreak\pyvar{_audit.visible}\allowbreak\pyvar{_falsification} & 12 \\
-Affine WZW sum and KdV variational infimum & \(c_{\mathrm{vis}}+c_{\mathrm{parent}}=32327/616\) (\(\ne16186/308\)); \(I(0)=2\pi^2/45\), \(s(0)=4/(3\sqrt{3})\), \(s(0)I(0)<s(2)I(2)<s(10)I(10)\) & \pyvar{verify_kdv}\allowbreak\pyvar{_and_wzw_mpfr} & \pyvar{shift_foliation}\allowbreak\pyvar{_bounds.kdv_wzw} & 13 \\
+Affine WZW sum and KdV variational infimum & \(c_{\mathrm{vis}}+c_{\mathrm{parent}}=32327/616\) (\(=52.478896\ldots\)); \(I(0)=2\pi^2/45\), \(s(0)=4/(3\sqrt{3})\), \(s(0)I(0)<s(2)I(2)<s(10)I(10)\) & \pyvar{verify_kdv}\allowbreak\pyvar{_and_wzw_mpfr} & \pyvar{shift_foliation}\allowbreak\pyvar{_bounds.kdv_wzw} & 13 \\
 12-band \(\so(10)_{312}\) LZ damping threshold & \(K/k_\ell=12\), \(\theta_B=\arctan\sqrt{5/13}\), \(\kappa_{1,\mathrm{crit}}=\pi^2/(15\ln 10)\approx0.285754\), \(8\pi^2/\kappa_1>120\ln 10\), \(\mathrm{CFL}_{\max}<0.5\) & \pyvar{verify_lz}\allowbreak\pyvar{_kappa1_mpfr} & \pyvar{shift_foliation}\allowbreak\pyvar{_bounds.lz_adiabatic} & 14 \\
 Dark modular offset, \(C_{\mathrm{braid}}\), and scatter & \(\Delta_{\mathrm{mod}}^{\mathrm{dark}}=1197103/8704080\), \(C_{\mathrm{braid}}=100/\varphi^2=50(3-\sqrt{5})\), \(\Delta h_0=45/64\), \(S=100/1089\), Bousso ratio \(<1\) & \pyvar{verify_braid}\allowbreak\pyvar{_mod_mpfr} & \pyvar{shift_foliation}\allowbreak\pyvar{_bounds.braid}\allowbreak\pyvar{_modular} & 15 \\
 Dual-ledger QI, \(\rho_I^*\), and sheaf chronology & \(|\rho_{\mathrm{Alc}}|/|\rho_{\mathrm{QI}}|>5.86\times10^{50}\), \(\mathcal{J}_{\mathrm{info}}^{\max}=K_{\mathcal{J}}P\), \(\rho_I^*\approx1.878485\times10^{26}\,\mathrm{b/ly}\), \(\check{H}^1(\mathcal{P},\mathcal{F})\equiv0\) & \pyvar{verify_semicausal}\allowbreak\pyvar{_rho_i} & \pyvar{shift_foliation}\allowbreak\pyvar{_bounds.semicausal}\allowbreak\pyvar{_capacity} & 16 \\
@@ -11381,8 +11383,8 @@ with $(\dim,h^\vee)=(3,2)$ for $\su(2)_{26}$, $(8,3)$ for $\su(3)_8$, and $(45,8
 $\so(10)_{312}$ gives $c_{\su(2)_{26}}=39/14$, $c_{\su(3)_8}=64/11$,
 $c_{\mathrm{vis}}=1325/154$, $c_{\mathrm{parent}}=351/8$, and
 $c_{\mathrm{coset}}=351/8-1325/154=21727/616$. Adding the visible and parent charges
-yields $1325/154+351/8=(5300+27027)/616=32327/616=52.478896\ldots$, strictly distinct from
-$16186/308=8093/154\approx52.551948$. For the ADM shift profile
+yields $1325/154+351/8=(5300+27027)/616=32327/616=52.478896\ldots$ in lowest terms.
+For the ADM shift profile
 $f_a(u)=[\tanh(u+a)-\tanh(u-a)]/(2\tanh a)$, Taylor-expanding around $a=0$ gives
 $\lim_{a\to0^+}f_a(u)=\operatorname{sech}^2(u)=f_0(u)$ by L'H\^opital's rule, with
 $f_0'(u)=-2\operatorname{sech}^2(u)\tanh(u)$. The peak slope occurs where
@@ -11507,7 +11509,7 @@ Audit & Apparent tension & Resolution \\
 4 & visible $3\times3$ lattice versus $2{,}901{,}360$ dark primaries and genus lift & UV and IR resolutions of one hierarchy: tracing the dark modules into the visible quotient yields $(\rho_B,\rho_E)$ on $\mathcal C$, and $\mathcal G_\infty$ reduces to the fixed-genus kernel of Eq.~\eqref{eq:observer-succession-kernel} at fixed $g$ \\
 5 & Type $\mathrm{III}_1$ versus Type $\mathrm{II}_1$; shorthand rational values & the dressed crossed product is Type~$\mathrm{II}_1$ with $dS_{\mathrm{vN}}/dt\equiv0$; conductor ring $\{2,3,5,7,11,157\}$ ($\sum e_i=1{,}450{,}681$) and primary lift $\{16,3,5,7,11,157\}$ ($\sum\tilde e_i=8{,}704{,}081$) are audited separately; bare ratio $1197103/4352040\approx0.275067$ is distinct from $\Omega_{\mathrm{DM},0}=0.260000$; $\vartheta_0=0.987854988141\,\mathrm{rad}$ replaces the rounded six-digit summary of $\arcsin\,\sqrt{23/33}$ \\
 6 & hereditary threshold versus local register ceiling & $\Phi_{\mathrm{MERA}}\ge64.0$ bits protects irreducible sapient subgraphs, while $C_{\mathrm{local}}=6$ bit ($2^6=64$ microstates) bounds a single-address record \\
-7 & exact affine WZW central-charge sum versus legacy rational typo & exact Sugawara evaluation yields $c_{\mathrm{vis}}+c_{\mathrm{parent}}=1325/154+351/8=32327/616=52.478896\ldots$, superseding the legacy $16186/308\approx52.551948$ rational-label typo locked out by \texttt{GATE-UIIPM-13} \\
+7 & exact affine WZW central-charge sum & exact Sugawara evaluation yields $c_{\mathrm{vis}}+c_{\mathrm{parent}}=1325/154+351/8=32327/616=52.478896\ldots$ in lowest terms, machine-enforced by \texttt{GATE-UIIPM-13} \\
 8 & coordinate-lapse power scaling ($\alpha_{\mathrm{ext}}=1.0$ vs.\ $\alpha_{\mathrm{enc}}=10^{-3}$) & proper-time power transforms covariantly with local lapse while exterior ADM unit lapse $\alpha_{\mathrm{ext}}=1.0$ governs asymptotic stress-energy conservation; symbolic scaling laws ($\mathcal{J}_{\mathrm{info}}^{\max}=K_{\mathcal{J}}P$, power-invariant $\rho_I^*$) are separated from imported Release~v9.000 actuation calibrations ($A_{\mathrm{stab}}^{\mathrm{KdV}}$) \\
 \bottomrule
 \end{tabular}

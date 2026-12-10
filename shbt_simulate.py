@@ -686,9 +686,9 @@ def generate_2lpt_initial_conditions(
     s2_k = np.fft.fftn(s2)
     s2_k[0, 0, 0] = 0.0
 
-    # Second-order potential: laplacian(phi_2) = (3/7) * S_2
+    # Second-order potential: laplacian(phi_2) = S_2 (the -(3/7) factor is carried by D_2 below)
     phi2_k = np.zeros_like(s2_k)
-    phi2_k[non_zero] = (3.0 / 7.0) * s2_k[non_zero] / k_sq[non_zero]
+    phi2_k[non_zero] = -s2_k[non_zero] / k_sq[non_zero]
 
     # Second-order displacement components: psi_2 = grad(phi_2)
     psi2_x = np.real(np.fft.ifftn(1j * kx * phi2_k))
@@ -1020,7 +1020,7 @@ def generate_isotropic_weil_phases(kx: np.ndarray, ky: np.ndarray, kz: np.ndarra
     phases = np.zeros_like(kx, dtype=np.float64)
     phases[pos_mask] = phi_canon[pos_mask]
     phases[neg_mask] = (2.0 * np.pi - phi_canon[neg_mask]) % (2.0 * np.pi)
-    phases[kx_i == 0, ky_i == 0, kz_i == 0] = 0.0
+    phases[(kx_i == 0) & (ky_i == 0) & (kz_i == 0)] = 0.0
     return phases
 
 
@@ -1553,9 +1553,9 @@ def export_result(
         output_path.parent.mkdir(parents=True, exist_ok=True)
         with open(output_path, "w", encoding="utf-8") as f:
             if _HAS_PC:
-                json.dump(_pc._as_json_safe(result), f, indent=2, sort_keys=True)
+                json.dump(_pc._as_json_safe(result), f, indent=2, sort_keys=True, allow_nan=False)
             else:
-                json.dump(result, f, indent=2, sort_keys=True, default=str)
+                json.dump(result, f, indent=2, sort_keys=True, default=str, allow_nan=False)
         return [output_path]
 
     if fmt == "csv":
@@ -2504,7 +2504,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--mode",
         "-m",
-        choices=["audit", "cosmology", "cosmology-test", "baryogenesis", "history", "visualize", "zero", "all"],
+        choices=["audit", "cosmology", "cosmology-test", "baryogenesis", "history", "visualize", "all"],
         default=DEFAULT_CONFIG["mode"],
         help="simulation mode (default: all)",
     )

@@ -349,9 +349,9 @@ A0_PREFACTOR_COEFF: float = math.sqrt(
     C_EFF_NUMERATOR / (2.0 * C_EFF_DENOMINATOR * math.pi)
 )  # ≈ 1.1701934005899044
 
-# 9-coordinate visible lattice RMS capacity floor: sqrt(154) / (3 * sqrt(1325)) ≈ 0.06560205244106727
-DELTA_C0: float = 0.06560205244106727
-DELTA_C0_EXACT: float = 0.06560205244106727
+# 9-coordinate visible lattice RMS capacity floor: sqrt(154) / (3 * sqrt(3975)) ≈ 0.06561007575465117
+DELTA_C0_EXACT: float = math.sqrt(154.0) / (3.0 * math.sqrt(3975.0))
+DELTA_C0: float = DELTA_C0_EXACT
 
 # First-principles holographic diffusion coefficient
 KAPPA_DIFF: float = 2.0 / (17.0 * math.pi)  # ≈ 0.037447463417
@@ -638,20 +638,22 @@ def hubble_parameter_h_z(z: float, h0: float = 67.4) -> float:
 
 
 def linear_growth_factor_d_z(z: float) -> float:
-    """Computes linear growth factor D(z) normalized such that D(0) = 1.0."""
+    """Computes Carroll-Press-Turner (1992) linear growth factor D(z) normalized to D(0) = 1.0."""
     zp1 = 1.0 + z
-    omega_m_z = (0.315 * (zp1**3)) / (0.315 * (zp1**3) + 0.685)
-    unnorm_z = (1.0 / zp1) * (
+    e2 = 0.315 * (zp1**3) + 0.685
+    omega_m_z = (0.315 * (zp1**3)) / e2
+    omega_l_z = 0.685 / e2
+    g_z = (2.5 * omega_m_z) / (
         omega_m_z ** (4.0 / 7.0)
-        - 0.685
-        + (1.0 + 0.5 * omega_m_z) * (1.0 + 0.685 / 70.0)
+        - omega_l_z
+        + (1.0 + 0.5 * omega_m_z) * (1.0 + omega_l_z / 70.0)
     )
-    unnorm_0 = (
+    g_0 = (2.5 * 0.315) / (
         0.315 ** (4.0 / 7.0)
         - 0.685
         + (1.0 + 0.5 * 0.315) * (1.0 + 0.685 / 70.0)
     )
-    return unnorm_z / unnorm_0
+    return (g_z / zp1) / g_0
 
 
 def instanton_amplitude_a0(z: float, h0: float = 67.4) -> float:
@@ -860,7 +862,11 @@ def _as_json_safe(value: Any) -> Any:
         return {str(key): _as_json_safe(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
         return [_as_json_safe(item) for item in value]
-    if value is None or isinstance(value, (str, int, float, bool)):
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError(f"Non-finite float encountered during JSON serialization: {value!r}")
+        return value
+    if value is None or isinstance(value, (str, int, bool)):
         return value
     return repr(value)
 
@@ -3187,7 +3193,7 @@ class PrecisionCosmologyTests(unittest.TestCase):
 
     def test_instanton_nucleation_invariants(self) -> None:
         self.assertAlmostEqual(A0_PREFACTOR_COEFF, 1.1701934005899044, places=10)
-        self.assertAlmostEqual(DELTA_C0, 0.06560205244106727, places=10)
+        self.assertAlmostEqual(DELTA_C0, 0.06561007575465141, places=10)
         self.assertAlmostEqual(KAPPA_DIFF, 2.0 / (17.0 * math.pi), places=10)
         self.assertAlmostEqual(KAPPA_DIFF, 0.037447463417, places=5)
         a0 = instanton_amplitude_a0(0.0, 67.4)
@@ -3362,56 +3368,3 @@ def generate_telemetry_table(
 
 if __name__ == "__main__":
     sys.exit(main())
-
-
-def neutrino_hierarchy_masses(target_str: str, delta_m21_sq_ev2: Decimal, delta_m31_sq_ev2: Decimal) -> dict[str, Any]:
-    """Retrieve neutrino mass hierarchy from the Rust simulator.
-
-    Parameters
-    ----------
-    target_str: str
-        String representation of the lightest neutrino floor (eV).
-    delta_m21_sq_ev2, delta_m31_sq_ev2: Decimal
-        Mass‑squared splittings (eV²) from the standards.
-    """
-    # Convert the target floor to a float (eV).
-    m_nu1_floor = float(target_str)
-
-    # Ensure the Rust simulator is available.
-    if _shbt_simulator is None:
-        raise RuntimeError("shbt_simulator module not available; cannot fetch hierarchy.")
-    rs = _shbt_simulator.ShbtSimulator()
-
-    # The full audit returns a dict; the flavor mixing block contains the neutrino data.
-    audit = rs.run_full_audit()
-    if hasattr(audit, "to_dict"):
-        audit = audit.to_dict()
-    # Try known keys – the Rust audit emits a top‑level "flavor_mixing" entry.
-    flavor = audit.get("flavor_mixing", audit)
-
-    # Extract normal‑hierarchy quantities (MeV and eV²).
-    m_nu1_mev = flavor.get("m_nu1_mev")
-    m_nu2_mev = flavor.get("m_nu2_mev")
-    m_nu3_mev = flavor.get("m_nu3_mev")
-    delta_m21_sqr = flavor.get("delta_m21_sqr")
-    delta_m31_sqr = flavor.get("delta_m31_sqr")
-    sum_nu_ev = flavor.get("sum_m_nu_ev")
-
-    # Inverted hierarchy derived from the floor and the supplied splittings.
-    m_nu3_IH = m_nu1_floor
-    m_nu1_IH = (m_nu3_IH ** 2 + float(delta_m31_sq_ev2)) ** 0.5
-    m_nu2_IH = (m_nu1_IH ** 2 + float(delta_m21_sq_ev2)) ** 0.5
-    sum_IH = m_nu1_IH + m_nu2_IH + m_nu3_IH
-
-    return {
-        "m_nu1_mev": m_nu1_mev,
-        "m_nu2_mev": m_nu2_mev,
-        "m_nu3_mev": m_nu3_mev,
-        "delta_m21_sqr_ev2": delta_m21_sqr,
-        "delta_m31_sqr_ev2": delta_m31_sqr,
-        "sum_nh_ev": sum_nu_ev,
-        "m_nu1_IH_ev": m_nu1_IH,
-        "m_nu2_IH_ev": m_nu2_IH,
-        "m_nu3_IH_ev": m_nu3_IH,
-        "sum_IH_ev": sum_IH,
-    }

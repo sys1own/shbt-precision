@@ -55,13 +55,7 @@ impl Default for NonPerturbativeQcdEngine {
 impl NonPerturbativeQcdEngine {
     /// Constructs a new 512-bit precision non-perturbative QCD engine.
     pub fn new(prec: u32) -> Self {
-        let mut pi_exact = Float::with_val(prec, 0);
-        let one = Float::with_val(prec, 1);
-        let two = Float::with_val(prec, 2);
-        pi_exact.assign(one.acos() * two);
-        if pi_exact.is_zero() {
-            pi_exact = Float::with_val(prec, PI);
-        }
+        let pi_exact = Float::with_val(prec, rug::float::Constant::Pi);
 
         let eta_v = Float::with_val(prec, 10) / Float::with_val(prec, 33);
         let eta_d = Float::with_val(prec, 23) / Float::with_val(prec, 33);
@@ -195,7 +189,10 @@ impl NonPerturbativeQcdEngine {
 
     fn match_threshold_downwards(&self, a_s_above: &Float) -> Float {
         let prec = self.precision;
-        let two_loop_correction = Float::with_val(prec, 11) / Float::with_val(prec, 72) * a_s_above.clone().pow(2);
+        // 2-loop MS-bar decoupling at mu = m_q: alpha_s^(nf-1) = alpha_s^(nf) * [1 + (11/72)*(alpha_s/pi)^2].
+        // With a_s = alpha_s / (4*pi), (alpha_s/pi)^2 = 16 * a_s^2, so the O(a_s^3) shift is +(22/9)*a_s^3.
+        let two_loop_correction =
+            (Float::with_val(prec, 22) / Float::with_val(prec, 9)) * a_s_above.clone().pow(3);
         a_s_above.clone() + two_loop_correction
     }
 

@@ -103,33 +103,29 @@ pub struct GaugeCouplingLedger;
 impl GaugeCouplingLedger {
     /// Computes the complete 9-slice RG trajectory at 512-bit precision.
     pub fn compute_trajectory() -> Vec<RGSliceRecord> {
-        let pi = Float::with_val(
-            PRECISION,
-            Float::parse("3.1415926535897932384626433832795028841971693993751058209749445923078164062862089986280348253421170679")
-                .unwrap(),
-        );
-        let two_pi = Float::with_val(PRECISION, &pi * 2.0);
+        let pi = Float::with_val(PRECISION, rug::float::Constant::Pi);
+        let two_pi = Float::with_val(PRECISION, &pi * 2);
 
         // Fundamental scales
         let m_p = Float::with_val(PRECISION, Float::parse("1.220900e19").unwrap());
         let m_z = Float::with_val(PRECISION, Float::parse("91.1876").unwrap());
 
         // Modular restoration scale: M_N = M_P / 1000 = 1.220900e16 GeV
-        let m_n = Float::with_val(PRECISION, &m_p / 1000.0);
+        let m_n = Float::with_val(PRECISION, &m_p / 1000);
 
         // Total logarithmic span: L_tot = ln(M_N / M_Z)
         let ratio_mn_mz = Float::with_val(PRECISION, &m_n / &m_z);
         let l_tot = Float::with_val(PRECISION, ratio_mn_mz.ln());
 
-        // Standard Model 1-loop beta function coefficients
-        let b1 = Float::with_val(PRECISION, 41.0 / 10.0);
-        let b2 = Float::with_val(PRECISION, -19.0 / 6.0);
-        let b3 = Float::with_val(PRECISION, -7.0);
+        // Standard Model 1-loop beta function coefficients (exact 512-bit rationals)
+        let b1 = Float::with_val(PRECISION, 41u32) / 10u32;
+        let b2 = Float::with_val(PRECISION, -19i32) / 6u32;
+        let b3 = Float::with_val(PRECISION, -7i32);
 
-        // Standard Model affine Kac-Moody levels
-        let k1 = Float::with_val(PRECISION, 260.0 / 19.0);
-        let k2 = Float::with_val(PRECISION, 26.0);
-        let k3 = Float::with_val(PRECISION, 8.0);
+        // Standard Model affine Kac-Moody levels (exact 512-bit rationals)
+        let k1 = Float::with_val(PRECISION, 260u32) / 19u32;
+        let k2 = Float::with_val(PRECISION, 26u32);
+        let k3 = Float::with_val(PRECISION, 8u32);
 
         // Stinespring spectator threshold matching shifts
         let delta_1_shift = Float::with_val(PRECISION, Float::parse("24.071227368421").unwrap());
@@ -141,7 +137,7 @@ impl GaugeCouplingLedger {
         let a2_inv_0 = Float::with_val(PRECISION, &k2 + &delta_2_shift);
         let a3_inv_0 = Float::with_val(PRECISION, &k3 + &delta_3_shift);
 
-        let five_thirds = Float::with_val(PRECISION, 5.0 / 3.0);
+        let five_thirds = Float::with_val(PRECISION, 5u32) / 3u32;
         let mut records = Vec::with_capacity(9);
 
         for s in 0..=8 {

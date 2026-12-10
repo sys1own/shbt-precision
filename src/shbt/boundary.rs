@@ -318,6 +318,9 @@ impl StaticBoundaryCAbi {
     }
 }
 
+const _: () = assert!(std::mem::size_of::<StaticBoundaryCAbi>() == 48);
+const _: () = assert!(std::mem::align_of::<StaticBoundaryCAbi>() == 8);
+
 #[derive(Debug, Clone)]
 #[pyclass]
 pub struct StaticBoundary {
@@ -355,7 +358,11 @@ impl StaticBoundary {
 
     pub fn new_with_branch(lepton_level: u32, quark_level: u32, parent_level: u32) -> Self {
         let benchmark_branch = (lepton_level, quark_level, parent_level);
-        let charge_embedding = [lepton_level - 4, lepton_level - 3, lepton_level];
+        let charge_embedding = [
+            lepton_level.saturating_sub(4),
+            lepton_level.saturating_sub(3),
+            lepton_level,
+        ];
 
         let mut i_l_star = Float::with_val(PREC, parent_level);
         i_l_star /= Float::with_val(PREC, 2 * lepton_level);
@@ -912,10 +919,9 @@ impl StaticBoundary {
     }
 
     pub(crate) fn distance_to_integer(x: &Float) -> Float {
-        let nearest = x.to_i32_saturating().unwrap_or(0);
-        let nearest_f = Float::with_val(PREC, nearest);
+        let nearest = x.clone().round();
         let mut d = x.clone();
-        d -= nearest_f;
+        d -= nearest;
         d.abs()
     }
 
@@ -1023,9 +1029,9 @@ impl StaticBoundary {
         v1 -= &p;
         v1 /= &three;
 
-        let mut v2 = Float::with_val(PREC, &p);
+        let mut v2 = Float::with_val(PREC, &q);
         v2 *= 2;
-        v2 += &q;
+        v2 += &p;
         v2 *= -1;
         v2 /= &three;
 
@@ -2016,6 +2022,21 @@ mod tests {
         assert!((cw.delta_s_mod_legacy - 0.113113).abs() < 1e-4);
         assert!((cw.cardy_verlinde_weight - 1.000180).abs() < 1e-4);
         assert!((cw.n_sat - 3.311997720142366e122).abs() / 3.311997720142366e122 < 1e-14);
+    }
+
+    #[test]
+    fn test_distance_to_integer_rounds_nearest() {
+        let x = Float::with_val(PREC, Float::parse("0.9").unwrap());
+        let d = StaticBoundary::distance_to_integer(&x);
+        assert!((d.to_f64() - 0.1).abs() < 1e-15, "expected 0.1, got {}", d.to_f64());
+
+        let neg = Float::with_val(PREC, Float::parse("-2.8").unwrap());
+        let dn = StaticBoundary::distance_to_integer(&neg);
+        assert!((dn.to_f64() - 0.2).abs() < 1e-15, "expected 0.2, got {}", dn.to_f64());
+
+        let v = StaticBoundary::su3_vector((1, 0));
+        let sum = Float::with_val(PREC, &v[0] + &v[1]) + &v[2];
+        assert!(sum.abs().to_f64() < 1e-150, "SU(3) weight vector must be traceless");
     }
 }
 
